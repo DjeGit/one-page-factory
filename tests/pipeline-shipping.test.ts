@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 // @ts-ignore — module Node pur (.mjs)
-import { parseEntry, listShipping, formatList, applyShipping } from '../scripts/pipeline/shipping.mjs';
+import { parseEntry, listShipping, formatList, applyShipping, auditShipping, formatAudit } from '../scripts/pipeline/shipping.mjs';
 
 // Faux client Supabase minimal en mémoire
 function fakeDb(tables: Record<string, any[]>) {
@@ -151,5 +151,38 @@ describe('shipping : cas limites', () => {
   it('la liste rappelle de choisir le pays de livraison sur la page', async () => {
     const res = await listShipping(fakeDb({ trend_candidates: [cand()], products: [] }));
     expect(formatList(res)).toContain('pays de livraison');
+  });
+});
+
+describe('shipping : contrôle de toutes les fiches', () => {
+  const prod = (over: any = {}) => ({ id: 'p1', slug: 'x-fr', name: 'Produit X', market: 'fr', aliexpress_id: '1005000000000001', active: true, free_shipping: false, ...over });
+  it('liste les fiches jamais relevées (tous marchés), ignore les gratuites et celles relevées « Non »', async () => {
+    const sb = fakeDb({
+      products: [
+        prod(),
+        prod({ id: 'p2', slug: 'x-es', market: 'es', active: false }),
+        prod({ id: 'p3', slug: 'y-fr', name: 'Produit Y', aliexpress_id: '1005000000000002', free_shipping: true }),
+        prod({ id: 'p4', slug: 'z-fr', name: 'Produit Z', aliexpress_id: '1005000000000003' }),
+        prod({ id: 'p5', slug: 'w-fr', name: 'Sans id', aliexpress_id: null }),
+      ],
+      trend_candidates: [cand({ aliexpress_id: '1005000000000003', url_fr: null, free_shipping_fr: 'Non' })],
+    });
+    const res = await auditShipping(sb);
+    expect(res.total).toBe(5);
+    expect(res.rows.map((r: any) => r.aliexpressId)).toEqual(['1005000000000001']);
+    expect(res.rows[0].markets.map((m: any) => [m.market, m.active])).toEqual([['fr', true], ['es', false]]);
+    expect(res.noId).toHaveLength(1);
+    const txt = formatAudit(res);
+    expect(txt).toContain('1005000000000001=fr:?,es:?');
+    expect(txt).toContain('Sans id');
+  });
+  it('apply met à jour une fiche absente de Tendance', async () => {
+    const products = [{ id: 'p1', market: 'fr', aliexpress_id: '1005000000000001', free_shipping: false }];
+    const sb = fakeDb({ trend_candidates: [], products });
+    const report = await applyShipping(sb, [{ id: '1005000000000001', values: { fr: true } }]);
+    expect(report[0]).toMatchObject({ found: true, products: 1 });
+    expect(products[0].free_shipping).toBe(true);
+    const none = await applyShipping(sb, [{ id: '1005999999999999', values: { fr: true } }]);
+    expect(none[0].found).toBe(false);
   });
 });

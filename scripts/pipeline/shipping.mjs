@@ -5,12 +5,16 @@
 //        node --env-file=.env.local scripts/pipeline/shipping.mjs list [--week 2026-11-02] [--missing]
 //   2) enregistrer ce qui a été relevé (1 = livraison gratuite, 0 = payante, ? = pas relevé), en une seule commande :
 //        node --env-file=.env.local scripts/pipeline/shipping.mjs apply 1005007345056908=fr:1,es:1,uk:0 1005010428515910=fr:0,es:0
+//   3) contrôle de TOUTES les fiches (tous marchés, en ligne ou brouillon) dont la livraison n'a jamais été relevée :
+//        node --env-file=.env.local scripts/pipeline/shipping.mjs audit
+//      → même format que « list » : une ligne « id=fr:?,es:?,uk:? » à compléter puis à passer à « apply ».
 //      → écrit « Oui » / « Non » dans la page Tendance de la semaine (trend_candidates.free_shipping_*), que le worker
 //        reprend pour créer les fiches, et met aussi à jour les fiches déjà créées pour ce produit.
 //        (--candidates-only : ne touche pas aux fiches existantes)
 
 import { fileURLToPath } from 'node:url';
 import { MARKETS, isUkUnavailable, itemIdFor } from './offers.mjs';
+import { shippingState } from './gates.mjs';
 
 export { MARKETS };
 
@@ -57,6 +61,52 @@ export async function listShipping(sb, { week, missingOnly = false } = {}) {
   return { week: w, rows };
 }
 
+/**
+ * Fiches (tous marchés) dont la livraison gratuite n'est pas établie : la colonne products.free_shipping vaut « faux » par
+ * défaut, donc « faux » seul ne dit pas « payante ». Une fiche est réputée relevée si elle est gratuite, ou si Tendance
+ * (trend_candidates) porte un « Non » pour ce marché. Les produits sans identifiant AliExpress sont listés à part.
+ */
+export async function auditShipping(sb) {
+  const [{ data: products, error: e1 }, { data: cands, error: e2 }] = await Promise.all([
+    sb.from('products').select('id, slug, name, market, aliexpress_id, active, free_shipping').order('created_at'),
+    sb.from('trend_candidates').select('aliexpress_id, week, url_fr, url_uk, free_shipping_fr, free_shipping_es, free_shipping_uk'),
+  ]);
+  if (e1) throw e1;
+  if (e2) throw e2;
+  const latest = [...(cands || [])].sort((a, b) => String(b.week).localeCompare(String(a.week)));
+  const groups = new Map();
+  const noId = [];
+  let total = 0;
+  for (const p of products || []) {
+    if (!MARKETS.includes(p.market)) continue;
+    total++;
+    if (!has(p.aliexpress_id)) { noId.push(p); continue; }
+    const c = latest.find((x) => itemIdFor(x, p.market) === p.aliexpress_id || x.aliexpress_id === p.aliexpress_id);
+    if (shippingState(c ? c[`free_shipping_${p.market}`] : null, p.free_shipping) !== 'unknown') continue;
+    const g = groups.get(p.aliexpress_id) || { aliexpressId: p.aliexpress_id, name: p.name, markets: [] };
+    g.markets.push({ market: p.market, slug: p.slug, active: p.active === true, url: shippingUrl(p.aliexpress_id) });
+    groups.set(p.aliexpress_id, g);
+  }
+  const order = (m) => MARKETS.indexOf(m);
+  const rows = [...groups.values()].map((g) => ({ ...g, markets: g.markets.sort((a, b) => order(a.market) - order(b.market)) }));
+  return { total, rows, noId };
+}
+
+export function formatAudit({ total, rows, noId }) {
+  const out = [`Contrôle de la livraison gratuite : ${total} fiche(s) (tous marchés), ${rows.reduce((n, r) => n + r.markets.length, 0)} à relever sur ${rows.length} produit(s).`];
+  for (const r of rows) {
+    out.push(`\n${r.aliexpressId} — ${r.name}`);
+    for (const m of r.markets) out.push(`   ${m.market.toUpperCase()} (${m.active ? 'en ligne' : 'brouillon'}) : ${m.url}`);
+    out.push(`   → ${r.aliexpressId}=${r.markets.map((m) => `${m.market}:?`).join(',')}`);
+  }
+  if (noId.length) {
+    out.push(`\n${noId.length} fiche(s) sans identifiant AliExpress (à contrôler à la main dans l'admin) :`);
+    for (const p of noId) out.push(`   ${String(p.market).toUpperCase()} — ${p.name} (${p.slug})`);
+  }
+  if (!rows.length && !noId.length) out.push('Tout est relevé.');
+  return out.join('\n');
+}
+
 export function formatList({ week, rows }) {
   if (!rows.length) return week ? `Semaine ${week} : rien à relever.` : 'Aucune semaine trouvée dans Tendance de la semaine.';
   const out = [`Semaine ${week} — ${rows.length} produit(s) à relever (livraison gratuite ? 1 = oui, 0 = non)`, 'Sur chaque page, choisis d’abord le pays de livraison (FR, ES ou Royaume-Uni) : la livraison affichée dépend du pays.\n'];
@@ -78,8 +128,22 @@ export async function applyShipping(sb, entries, { updateProducts = true, log = 
     const { data: rows, error } = await sb.from('trend_candidates').select('*').eq('aliexpress_id', e.id);
     if (error) throw error;
     if (!rows?.length) {
-      log(`✗ ${e.id} : produit introuvable dans Tendance de la semaine`);
-      report.push({ id: e.id, found: false, candidates: 0, products: 0 });
+      // Fiche ancienne, absente de Tendance : on met à jour directement les fiches de ce produit.
+      let direct = 0;
+      if (updateProducts) {
+        for (const [m, v] of Object.entries(e.values)) {
+          const { data: hit, error: pErr } = await sb.from('products').update({ free_shipping: v }).eq('aliexpress_id', e.id).eq('market', m).select('id');
+          if (pErr) throw pErr;
+          direct += hit?.length || 0;
+        }
+      }
+      if (!direct) {
+        log(`✗ ${e.id} : produit introuvable (ni dans Tendance, ni dans les fiches)`);
+        report.push({ id: e.id, found: false, candidates: 0, products: 0 });
+      } else {
+        log(`✓ ${e.id} : ${Object.entries(e.values).map(([m, v]) => `${m.toUpperCase()} ${label(v)}`).join(', ')} (${direct} fiche(s) mise(s) à jour, absent de Tendance)`);
+        report.push({ id: e.id, found: true, candidates: 0, products: direct });
+      }
       continue;
     }
     const patch = { updated_at: new Date().toISOString() };
@@ -109,13 +173,17 @@ async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!['list', 'apply'].includes(cmd)) {
-    console.log('Usage :\n  shipping.mjs list [--week AAAA-MM-JJ] [--missing]\n  shipping.mjs apply <id>=fr:1,es:0,uk:? [...] [--candidates-only]');
+  if (!['list', 'apply', 'audit'].includes(cmd)) {
+    console.log('Usage :\n  shipping.mjs list [--week AAAA-MM-JJ] [--missing]\n  shipping.mjs audit\n  shipping.mjs apply <id>=fr:1,es:0,uk:? [...] [--candidates-only]');
     process.exit(1);
   }
   if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY absentes (lancer avec --env-file=.env.local)');
   const { createClient } = await import('@supabase/supabase-js');
   const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (cmd === 'audit') {
+    console.log(formatAudit(await auditShipping(sb)));
+    return;
+  }
   if (cmd === 'list') {
     const i = rest.indexOf('--week');
     if (i >= 0 && !/^\d{4}-\d{2}-\d{2}$/.test(rest[i + 1] || '')) throw new Error('--week attend une date AAAA-MM-JJ (le lundi de la semaine, ex. 2026-11-02)');
