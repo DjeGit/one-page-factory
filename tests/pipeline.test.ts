@@ -16,6 +16,10 @@ import { runOnce, publishDue, isTransient, isDailyQuota, finalReport } from '../
 // @ts-ignore
 import { redact } from '../scripts/pipeline/safe.mjs';
 // @ts-ignore
+import { classifyShippingText, headerCurrency, createShippingProbe } from '../scripts/pipeline/shipping-probe.mjs';
+// @ts-ignore
+import { autoShipping, formatAuto } from '../scripts/pipeline/shipping.mjs';
+// @ts-ignore
 import { photoStats, describePhotos, summaryLines } from '../scripts/pipeline/report.mjs';
 
 // ─── Données de test ────────────────────────────────────────────────────────
@@ -973,5 +977,220 @@ describe('worker : mise en ligne, aucun contournement', () => {
     t.trend_candidates[0].product_ids = ['inconnu'];
     const res = await publishDue(m.d);
     expect(res.map((r: any) => r.outcome).sort()).toEqual(['blocked', 'live']);
+  });
+});
+
+
+// ─── Contrôle automatique de la livraison avant publication ─────────────────
+describe('shipping-probe : lecture de la page', () => {
+  it('classe les blocs « commitment » vus sur AliExpress', () => {
+    expect(classifyShippingText('Buy now\nService commitment\nPick-up points Free shipping Delivery: Nov 22 - 27 Courier company').status).toBe('free');
+    expect(classifyShippingText('AliExpress commitment Standard: Free shipping Delivery: Nov. 28').status).toBe('free');
+    expect(classifyShippingText('Service commitment Free shipping · Ship from France Delivery').status).toBe('free');
+    expect(classifyShippingText('Service commitment Pick-up points Free shipping over 10,00€ Delivery: Nov 22').status).toBe('paid');
+    expect(classifyShippingText('Service commitment Shipping: 4,99€ · Ship from China').status).toBe('paid');
+    expect(classifyShippingText('Service commitment Shipping: £3.20 · Ship from China').status).toBe('paid');
+  });
+  it('indisponible, captcha, page vide, rien de lisible : jamais « gratuite »', () => {
+    expect(classifyShippingText('This item is unavailable in your location').status).toBe('unavailable');
+    expect(classifyShippingText('We need to check if you are a robot').status).toBe('blocked');
+    expect(classifyShippingText('Free shipping', { url: 'https://www.aliexpress.com/_____tmd_____/punish?x=1' }).status).toBe('blocked');
+    expect(classifyShippingText('').status).toBe('error');
+    expect(classifyShippingText('Bonjour, aucune info ici').status).toBe('unknown');
+  });
+  it('la devise de l\'en-tête dit si le pays de livraison a été pris en compte', () => {
+    expect(headerCurrency('AliExpress Ship to ARRIVIERE-EN-VALROMEY/EN/EUR Cart')).toBe('EUR');
+    expect(headerCurrency('Ship to UK/EN/GBP')).toBe('GBP');
+    expect(headerCurrency('rien')).toBeNull();
+  });
+
+  const fakeLaunch = (pages: Record<string, { text: string; url?: string; fail?: boolean }>) => {
+    const cookies: any[] = [];
+    const opened: string[] = [];
+    let closed = false;
+    const launch = async () => ({
+      newContext: async (o: any) => ({
+        _locale: o.locale,
+        addCookies: async (c: any[]) => { cookies.push(...c); },
+        newPage: async () => {
+          let id = '';
+          return {
+            goto: async (u: string) => { id = (u.match(/item\/(\d+)/) || [])[1]; opened.push(u); if (pages[id]?.fail) throw new Error('Timeout 25000ms exceeded'); },
+            evaluate: async () => pages[id]?.text ?? '',
+            url: () => pages[id]?.url ?? `https://www.aliexpress.com/item/${id}.html`,
+            close: async () => {},
+          };
+        },
+        close: async () => {},
+      }),
+      close: async () => { closed = true; },
+    });
+    return { launch, cookies, opened, isClosed: () => closed };
+  };
+
+  it('ouvre la page avec le pays du marché (cookie), lit le verdict, ferme le navigateur', async () => {
+    const f = fakeLaunch({
+      '1': { text: 'Ship to X/EN/EUR\nService commitment Free shipping Delivery' },
+      '2': { text: 'Ship to UK/EN/GBP\nService commitment Free shipping over 10£' },
+      '3': { text: 'unavailable in your location' },
+      '4': { text: 'Ship to US/EN/USD\nService commitment Free shipping' },
+      '5': { text: '', fail: true },
+      '6': { text: 'We need to check if you are a robot' },
+    });
+    const p = createShippingProbe({ launch: f.launch, pauseMs: [0, 0] });
+    expect((await p.probe('1', 'fr')).status).toBe('free');
+    expect((await p.probe('2', 'uk')).status).toBe('paid');
+    expect((await p.probe('3', 'es')).status).toBe('unavailable');
+    expect((await p.probe('4', 'fr')).status).toBe('error'); // devise USD : pays non pris en compte
+    expect((await p.probe('5', 'fr')).status).toBe('error'); // délai dépassé
+    expect((await p.probe('6', 'fr')).status).toBe('blocked');
+    expect(f.cookies.map((c) => c.value).sort()).toEqual(['site=glo&c_tp=EUR&region=ES&b_locale=en_US', 'site=glo&c_tp=EUR&region=FR&b_locale=en_US', 'site=glo&c_tp=GBP&region=GB&b_locale=en_US']);
+    await p.close();
+    expect(f.isClosed()).toBe(true);
+  });
+});
+
+describe('worker : contrôle de la livraison avant publication', () => {
+  const shipWith = (map: Record<string, string>, calls: string[] = []) => async (id: string, market: string) => {
+    calls.push(`${market}:${id}`);
+    const status = map[market] || 'free';
+    return { status, evidence: `test ${status}` };
+  };
+
+  it('livraison lue sur la page : fiches et Tendance mises à jour (gratuite FR, payante ES)', async () => {
+    const t = tables([cand({ free_shipping_fr: null, free_shipping_es: null })]);
+    const { d, offers } = makeDeps(t, { shipping: shipWith({ fr: 'free', es: 'paid' }) });
+    offers.uk = null;
+    const r = await runOnce(d, { publish: false });
+    expect(r.prepared[0].outcome).toBe('ready');
+    expect(t.trend_candidates[0]).toMatchObject({ free_shipping_fr: 'Oui', free_shipping_es: 'Non' });
+    expect(t.products.find((p) => p.market === 'fr').free_shipping).toBe(true);
+    expect(t.products.find((p) => p.market === 'es').free_shipping).toBe(false);
+    expect(t.trend_candidates[0].pipeline_log.shipping_check.fr.status).toBe('free');
+  });
+
+  it('produit non livrable en Espagne : aucune fiche ES, FR créée, raison dans l\'email', async () => {
+    const t = tables();
+    const { d, offers, mails } = makeDeps(t, { shipping: shipWith({ es: 'unavailable' }) });
+    offers.uk = null;
+    const r = await runOnce(d, { publish: false });
+    expect(r.prepared[0].outcome).toBe('ready');
+    expect(t.products.map((p) => p.market)).toEqual(['fr']);
+    expect(mails[0].skipped.find((s: any) => s.market === 'es').reasons[0]).toContain('non livrable');
+  });
+
+  it('non livrable partout : échec avec email, rien de créé', async () => {
+    const t = tables();
+    const { d, offers, mails } = makeDeps(t, { shipping: shipWith({ fr: 'unavailable', es: 'unavailable' }) });
+    offers.uk = null;
+    const r = await runOnce(d, { publish: false });
+    expect(r.prepared[0].outcome).toBe('error');
+    expect(t.products).toHaveLength(0);
+    expect(mails[0].kind).toBe('problem');
+  });
+
+  it('captcha : produit remis en file (3 essais), rien de créé ; au 3e essai, échec signalé par email', async () => {
+    const t = tables();
+    const { d, offers, mails } = makeDeps(t, { shipping: shipWith({ fr: 'blocked' }) });
+    offers.uk = null;
+    expect((await runOnce(d, { publish: false })).prepared[0].outcome).toBe('retry');
+    expect(t.trend_candidates[0].status).toBe('validated');
+    expect(t.products).toHaveLength(0);
+    expect((await runOnce(d, { publish: false })).prepared[0].outcome).toBe('retry');
+    expect((await runOnce(d, { publish: false })).prepared[0].outcome).toBe('error');
+    expect(mails.at(-1).kind).toBe('problem');
+    expect(t.products).toHaveLength(0);
+  });
+
+  it('sans lecteur (contrôle coupé) : comportement inchangé', async () => {
+    const t = tables();
+    const { d, offers } = makeDeps(t);
+    offers.uk = null;
+    expect((await runOnce(d, { publish: false })).prepared[0].outcome).toBe('ready');
+    expect(t.trend_candidates[0].pipeline_log.shipping_check).toEqual({});
+  });
+
+  it('juste avant la mise en ligne : lecture récente = pas de relecture ; lecture de la veille = relue, marché devenu non livrable laissé en brouillon', async () => {
+    const calls: string[] = [];
+    const t = tables();
+    const m = makeDeps(t, { shipping: shipWith({}, calls) });
+    m.offers.uk = null;
+    await runOnce(m.d, { publish: false });
+    const prepCalls = calls.length;
+    // 24 h plus tard : lecture périmée → relue ; l'Espagne n'est plus livrable
+    m.clock.t = new Date('2026-11-03T10:05:00Z');
+    m.d.shipping = shipWith({ es: 'unavailable' }, calls);
+    const pub = await publishDue(m.d);
+    expect(calls.length).toBeGreaterThan(prepCalls);
+    expect(pub[0].outcome).toBe('live');
+    expect(t.products.find((p) => p.market === 'fr').active).toBe(true);
+    expect(t.products.find((p) => p.market === 'es').active).toBe(false);
+    expect(m.mails.at(-1).warnings.join(' ')).toContain('non livrable');
+  });
+
+  it('lecture récente (< 12 h) : pas de relecture à la mise en ligne', async () => {
+    const calls: string[] = [];
+    const t = tables([cand({ publish_at: null })]);
+    const m = makeDeps(t, { shipping: shipWith({}, calls) });
+    m.offers.uk = null;
+    await runOnce(m.d, { publish: false });
+    t.trend_candidates[0].publish_at = '2026-11-02T10:00:00.000Z';
+    const before = calls.length;
+    m.clock.t = new Date('2026-11-02T12:00:00Z');
+    await publishDue(m.d);
+    expect(calls.length).toBe(before);
+  });
+
+  it('page illisible à la mise en ligne : report (rien n\'est publié), puis blocage au 3e essai', async () => {
+    const t = tables();
+    const m = makeDeps(t, { shipping: shipWith({}) });
+    m.offers.uk = null;
+    await runOnce(m.d, { publish: false });
+    m.clock.t = new Date('2026-11-03T10:05:00Z');
+    m.d.shipping = shipWith({ fr: 'blocked' });
+    expect((await publishDue(m.d))[0].outcome).toBe('retry');
+    expect((await publishDue(m.d))[0].outcome).toBe('retry');
+    expect((await publishDue(m.d))[0].outcome).toBe('blocked');
+    expect(t.products.some((p) => p.active)).toBe(false);
+  });
+});
+
+describe('shipping.mjs auto : relevé automatique des anciennes fiches', () => {
+  const mk = () => ({
+    products: [
+      { id: 'p1', slug: 'a-fr', name: 'A', market: 'fr', aliexpress_id: '111111', active: true, free_shipping: false },
+      { id: 'p2', slug: 'a-es', name: 'A', market: 'es', aliexpress_id: '111111', active: true, free_shipping: false },
+      { id: 'p3', slug: 'b-fr', name: 'B', market: 'fr', aliexpress_id: '222222', active: true, free_shipping: false },
+      { id: 'p4', slug: 'c-fr', name: 'C', market: 'fr', aliexpress_id: '333333', active: false, free_shipping: false },
+    ],
+    trend_candidates: [] as any[],
+  });
+  const probeOf = (m: Record<string, string>) => async (id: string, market: string) => ({ status: m[`${id}:${market}`] || 'error', evidence: 'test' });
+
+  it('enregistre free/paid, rapporte non livrable, laisse le reste à relever ; --unpublish met hors ligne', async () => {
+    const t = mk();
+    const r = await autoShipping(fakeDb(t as any), { probe: probeOf({ '111111:fr': 'free', '111111:es': 'paid', '222222:fr': 'unavailable', '333333:fr': 'blocked' }), unpublish: true });
+    expect(t.products.find((p) => p.id === 'p1')!.free_shipping).toBe(true);
+    expect(t.products.find((p) => p.id === 'p2')!.free_shipping).toBe(false);
+    expect(r.unavailable).toEqual([expect.objectContaining({ id: '222222', market: 'fr', active: true })]);
+    expect(r.unresolved).toEqual([expect.objectContaining({ id: '333333', status: 'blocked' })]);
+    expect(t.products.find((p) => p.id === 'p3')!.active).toBe(false);
+    expect(r.unpublished).toBe(1);
+    expect(formatAuto(r, { unpublish: true })).toContain('mise(s) hors ligne');
+  });
+
+  it('--dry-run : rien n\'est écrit', async () => {
+    const t = mk();
+    const r = await autoShipping(fakeDb(t as any), { probe: probeOf({ '111111:fr': 'free', '222222:fr': 'unavailable' }), dryRun: true, unpublish: true });
+    expect(t.products.every((p) => p.free_shipping === false && (p.id === 'p4' ? !p.active : p.active))).toBe(true);
+    expect(r.unavailable).toHaveLength(1);
+  });
+
+  it('--limit : ne lit que les N premiers produits', async () => {
+    const t = mk();
+    const seen: string[] = [];
+    const r = await autoShipping(fakeDb(t as any), { probe: async (id: string, m: string) => { seen.push(`${id}:${m}`); return { status: 'free', evidence: '' }; }, limit: 1 });
+    expect(seen).toEqual(['111111:fr', '111111:es']);
+    expect(r.remaining).toBe(2);
   });
 });

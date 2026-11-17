@@ -8,6 +8,11 @@
 //   3) contrôle de TOUTES les fiches (tous marchés, en ligne ou brouillon) dont la livraison n'a jamais été relevée :
 //        node --env-file=.env.local scripts/pipeline/shipping.mjs audit
 //      → même format que « list » : une ligne « id=fr:?,es:?,uk:? » à compléter puis à passer à « apply ».
+//   4) relevé AUTOMATIQUE de toutes les fiches de l'audit (lit la page AliExpress de chaque marché avec un navigateur sans écran) :
+//        node --env-file=.env.local scripts/pipeline/shipping.mjs auto [--limit 10] [--dry-run] [--unpublish]
+//      → enregistre ce qui est lisible (comme « apply »), signale les produits non livrables dans un marché, et avec --unpublish
+//        met ces fiches hors ligne. Les pages illisibles (captcha) sont listées et laissées « à relever ». (Le worker fait déjà
+//        cette lecture avant chaque publication : cette commande sert à rattraper les fiches anciennes.)
 //      → écrit « Oui » / « Non » dans la page Tendance de la semaine (trend_candidates.free_shipping_*), que le worker
 //        reprend pour créer les fiches, et met aussi à jour les fiches déjà créées pour ce produit.
 //        (--candidates-only : ne touche pas aux fiches existantes)
@@ -169,17 +174,84 @@ export async function applyShipping(sb, entries, { updateProducts = true, log = 
   return report;
 }
 
+/**
+ * Relevé automatique des fiches de l'audit. `probe(itemId, market)` → { status: 'free'|'paid'|'unavailable'|'blocked'|'unknown'|'error', evidence }.
+ * Seuls « free » et « paid » sont enregistrés ; « unavailable » est rapporté (et mis hors ligne avec `unpublish`) ; le reste reste à relever.
+ */
+export async function autoShipping(sb, { probe, limit, dryRun = false, unpublish = false, log = () => {} } = {}) {
+  const audit = await auditShipping(sb);
+  const rows = limit ? audit.rows.slice(0, limit) : audit.rows;
+  const entries = [];
+  const unavailable = [];
+  const unresolved = [];
+  for (const r of rows) {
+    const values = {};
+    for (const m of r.markets) {
+      const res = await probe(r.aliexpressId, m.market);
+      log(`${r.aliexpressId} ${m.market.toUpperCase()} (${m.active ? 'en ligne' : 'brouillon'}) → ${res.status}${res.evidence ? ` (${res.evidence})` : ''}`);
+      if (res.status === 'free') values[m.market] = true;
+      else if (res.status === 'paid') values[m.market] = false;
+      else if (res.status === 'unavailable') unavailable.push({ id: r.aliexpressId, name: r.name, market: m.market, active: m.active });
+      else unresolved.push({ id: r.aliexpressId, name: r.name, market: m.market, status: res.status });
+    }
+    if (Object.keys(values).length) entries.push({ id: r.aliexpressId, values });
+  }
+  let unpublished = 0;
+  if (!dryRun) {
+    if (entries.length) await applyShipping(sb, entries, { log });
+    if (unpublish) {
+      for (const u of unavailable.filter((x) => x.active)) {
+        const { data, error } = await sb.from('products').update({ active: false }).eq('aliexpress_id', u.id).eq('market', u.market).eq('active', true).select('id');
+        if (error) throw error;
+        unpublished += data?.length || 0;
+      }
+    }
+  }
+  return { checked: rows.length, remaining: audit.rows.length - rows.length, entries, unavailable, unresolved, unpublished };
+}
+
+export function formatAuto(r, { dryRun = false, unpublish = false } = {}) {
+  const out = [`Relevé automatique${dryRun ? ' (simulation : rien n’est enregistré)' : ''} : ${r.checked} produit(s) lu(s), ${r.entries.reduce((n, e) => n + Object.keys(e.values).length, 0)} marché(s) relevé(s).`];
+  if (r.unavailable.length) {
+    out.push(`\nNon livrables dans le marché (${r.unavailable.length}) :`);
+    for (const u of r.unavailable) out.push(`   ${u.id} ${u.market.toUpperCase()} (${u.active ? 'EN LIGNE' : 'brouillon'}) — ${u.name}`);
+    if (!unpublish && r.unavailable.some((u) => u.active)) out.push('   → relance avec --unpublish pour mettre hors ligne celles qui sont en ligne.');
+    if (unpublish && !dryRun) out.push(`   → ${r.unpublished} fiche(s) mise(s) hors ligne.`);
+  }
+  if (r.unresolved.length) {
+    out.push(`\nPage illisible (captcha, page vide…) — laissé « à relever » (${r.unresolved.length}) :`);
+    for (const u of r.unresolved) out.push(`   ${u.id} ${u.market.toUpperCase()} — ${u.status}`);
+  }
+  if (r.remaining > 0) out.push(`\n${r.remaining} produit(s) restent à lire (limite --limit) : relance la commande.`);
+  return out.join('\n');
+}
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!['list', 'apply', 'audit'].includes(cmd)) {
-    console.log('Usage :\n  shipping.mjs list [--week AAAA-MM-JJ] [--missing]\n  shipping.mjs audit\n  shipping.mjs apply <id>=fr:1,es:0,uk:? [...] [--candidates-only]');
+  if (!['list', 'apply', 'audit', 'auto'].includes(cmd)) {
+    console.log('Usage :\n  shipping.mjs list [--week AAAA-MM-JJ] [--missing]\n  shipping.mjs audit\n  shipping.mjs auto [--limit N] [--dry-run] [--unpublish]\n  shipping.mjs apply <id>=fr:1,es:0,uk:? [...] [--candidates-only]');
     process.exit(1);
   }
   if (!url || !key) throw new Error('NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY absentes (lancer avec --env-file=.env.local)');
   const { createClient } = await import('@supabase/supabase-js');
   const sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (cmd === 'auto') {
+    const i = rest.indexOf('--limit');
+    const limit = i >= 0 ? Math.floor(Number(rest[i + 1])) : undefined;
+    if (i >= 0 && !(limit > 0)) throw new Error('--limit attend un nombre (ex. --limit 10)');
+    const { createShippingProbe } = await import('./shipping-probe.mjs');
+    const probe = createShippingProbe({ log: (m) => console.log(m) });
+    try {
+      const opts = { dryRun: rest.includes('--dry-run'), unpublish: rest.includes('--unpublish') };
+      const r = await autoShipping(sb, { probe: (id, m) => probe.probe(id, m), limit, ...opts, log: (m) => console.log(m) });
+      console.log(`\n${formatAuto(r, opts)}`);
+    } finally {
+      await probe.close();
+    }
+    return;
+  }
   if (cmd === 'audit') {
     console.log(formatAudit(await auditShipping(sb)));
     return;

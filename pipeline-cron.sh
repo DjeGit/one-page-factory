@@ -29,6 +29,11 @@
 # n'écrit qu'une ligne. Essais à la main : ./pipeline-cron.sh trend-worker --id <aliexpress_id> --dry-run
 # Journaux : prévoir une rotation (logrotate) de /var/log/opf-*.log, ils grossissent à chaque passage.
 #
+# Livraison avant publication : le worker lit la page AliExpress de chaque marché (navigateur sans écran, Playwright) avant de créer les
+# fiches et juste avant la mise en ligne (lecture de plus de 12 h) : livraison gratuite cochée automatiquement, produit non livrable écarté,
+# page illisible (captcha) = produit en attente puis email. Installation (une fois, sur le serveur) : npm install && npx playwright install --with-deps chromium
+# Coupure : PIPELINE_SHIPPING=off dans .env.local. Rattrapage des anciennes fiches : node --env-file=.env.local scripts/pipeline/shipping.mjs auto --dry-run --limit 5
+#
 # trend-search : recherche hebdomadaire des produits tendance (scripts/pipeline/trend-search.mjs), le lundi à 4h30 (heure du serveur).
 # Remplit la page Tendance de la semaine (10 produits par catégorie, prix FR/ES/UK) et envoie un e-mail. N'écrit jamais deux fois la même
 # semaine (--force pour refaire). Essai sans écriture : ./pipeline-cron.sh trend-search --dry-run [--category tech]

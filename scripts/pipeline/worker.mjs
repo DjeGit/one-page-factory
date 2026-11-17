@@ -12,6 +12,11 @@
 // photos → vidéo → status 'ready' + email. La mise en ligne a lieu à publish_at (24 h pour la 1re fiche du flux, ensuite immédiate),
 // uniquement si tous les contrôles sont verts. Rien n'est jamais publié sur un échec.
 //
+// Livraison (contrôle automatique, scripts/pipeline/shipping-probe.mjs) : avant de créer les fiches, la page AliExpress de chaque marché
+// est lue (navigateur sans écran, pays de livraison du marché) : livraison gratuite → fiche cochée ; produit non livrable → marché écarté ;
+// si la page ne peut pas être lue (captcha, page vide…), le produit est mis en attente (3 essais) puis signalé par email, jamais publié « à l'aveugle ».
+// La lecture est refaite juste avant la mise en ligne si elle date de plus de 12 h (le produit a pu devenir indisponible entre-temps).
+//
 // Sûreté en cas de double lancement ou de coupure :
 //  - chaque étape est rejouable (les fiches existantes sont retrouvées par marché + identifiant AliExpress, jamais recréées) ;
 //  - un produit « en cours » depuis plus de 30 min est repris, et abandonné au bout de 3 reprises (arrêt brutal à répétition) ;
@@ -24,12 +29,15 @@ import { formatSpecs } from './specs.mjs';
 import { buildProductRow, LANG_OF_MARKET, slugify, uniqueSlug } from './fiches.mjs';
 import { photoStats, summaryLines, when } from './report.mjs';
 import { redact } from './safe.mjs';
+import { makeShippingDep } from './shipping-probe.mjs';
 
 const MAX_ATTEMPTS = 3;
 const STALE_LOCK_MIN = 30;
 const BATCH_DEFAULT = 10; // produits traités par passage (PIPELINE_BATCH ou --limit pour changer) ; avant le 05/11/2026 : 2
 const START_BUDGET_MIN = 17; // au-delà, on ne démarre plus de nouveau produit : le passage finit proprement avant l'arrêt forcé
 const MAX_RUN_MIN = 25; // le processus s'arrête de lui-même avant que son verrou ne soit jugé périmé
+const SHIPPING_RECHECK_H = 12; // lecture de la livraison plus ancienne que cela : refaite juste avant la mise en ligne
+const SHIPPING_LABEL = { free: 'gratuite', paid: 'payante ou conditionnelle', unavailable: 'produit non livrable dans ce pays', blocked: 'vérification AliExpress (captcha)', unknown: 'aucune mention lisible', error: 'page inaccessible' };
 const PRODUCT_COLS = 'id, slug, name, market, aliexpress_id, active, images, image_url, video_url, free_shipping, source_product_ref';
 const CATEGORY_LABELS = {
   tech: 'Tech', 'mode-beaute': 'Mode & Beauté', 'maison-deco': 'Maison & Déco', 'sport-bien-etre': 'Sport & Bien-être',
@@ -107,6 +115,39 @@ async function fail(c, d, reason, { products = [], warnings = [], product_ids } 
   return { outcome: 'error', reason };
 }
 
+/**
+ * Lit la livraison de chaque offre disponible (page AliExpress, pays du marché). Sans `d.shipping` (contrôle coupé ou Playwright absent),
+ * ne fait rien. « Non livrable » écarte le marché ; « gratuite » / « payante » sont enregistrées dans Tendance (Oui / Non) ;
+ * tout autre résultat (captcha, page illisible) est un problème : le produit n'avance pas.
+ * @returns {{checks: Record<string,{status:string,at:string}>, values: Record<string,boolean>, problem: string|null}}
+ */
+async function probeOffers(c, d, offers) {
+  const out = { checks: {}, values: {}, problem: null };
+  if (!d.shipping) return out;
+  for (const o of offers) {
+    if (o.status !== 'ok') continue;
+    const r = await d.shipping(o.itemId, o.market);
+    d.log(`  Livraison ${o.market.toUpperCase()} : ${SHIPPING_LABEL[r.status] || r.status}${r.evidence ? ` (${redact(r.evidence)})` : ''}`);
+    if (r.status === 'unavailable') {
+      out.checks[o.market] = { status: r.status, at: d.now().toISOString() };
+      o.status = 'unavailable';
+      o.reasons = [`non livrable dans ce pays (page AliExpress : ${redact(r.evidence || 'indisponible')})`];
+    } else if (r.status === 'free' || r.status === 'paid') {
+      out.checks[o.market] = { status: r.status, at: d.now().toISOString() };
+      out.values[o.market] = r.status === 'free';
+    } else {
+      out.problem = `${o.market.toUpperCase()} : ${SHIPPING_LABEL[r.status] || r.status}${r.evidence ? ` — ${redact(r.evidence)}` : ''}`;
+      break;
+    }
+  }
+  const patch = Object.fromEntries(Object.entries(out.values).map(([m, v]) => [`free_shipping_${m}`, v ? 'Oui' : 'Non']));
+  if (Object.keys(patch).length) {
+    must(await d.sb.from('trend_candidates').update(patch).eq('id', c.id), 'enregistrement de la livraison');
+    Object.assign(c, patch);
+  }
+  return out;
+}
+
 const OFFER_LABEL = { ok: 'disponible', unavailable: 'indisponible', blocked: 'bloqué', error: 'erreur du service AliExpress' };
 const offerLine = (o) =>
   `  Marché ${o.market.toUpperCase()} : ${OFFER_LABEL[o.status]}${o.status === 'ok' ? ` — ${o.detail.price} ${o.detail.currency}, lien affilié vérifié, écart de prix ${o.gap == null ? 'n/a' : `${Math.round(o.gap * 100)} %`} avec la recherche${o.priceFrom && o.priceFrom !== o.market ? ` (prix ${o.priceFrom.toUpperCase()} pris comme référence)` : ''}` : ` — ${o.reasons.join(' ; ')}`}`;
@@ -128,6 +169,8 @@ export async function prepareCandidate(c, d, opts = {}) {
   const offers = await collectOffers(c, d.api);
   for (const o of offers) d.log(offerLine(o));
   if (offers.some((o) => o.status === 'error')) return retryOrFail(c, d, `API AliExpress : ${offers.filter((o) => o.status === 'error').map((o) => `${o.market.toUpperCase()} ${o.reasons[0]}`).join(' ; ')}`);
+  const probed = await probeOffers(c, d, offers);
+  if (probed.problem) return retryOrFail(c, d, `livraison non lisible sur la page AliExpress — ${probed.problem}. Le produit reste en attente (rien n’est créé ni publié)`);
   const ok = offers.filter((o) => o.status === 'ok');
   const skipped = offers.filter((o) => o.status !== 'ok').map((o) => ({ market: o.market, reasons: o.reasons }));
   if (!ok.length) return fail(c, d, `aucun marché disponible — ${skipped.map((s) => `${s.market.toUpperCase()} : ${s.reasons.join(' ; ')}`).join(' | ')}`);
@@ -182,6 +225,13 @@ export async function prepareCandidate(c, d, opts = {}) {
   }
   const productIds = all.map((p) => p.id);
   const summaryRows = () => all.map(rowOf);
+  // Livraison lue sur la page : les fiches (même celles déjà créées lors d'un essai précédent) portent la valeur à jour.
+  for (const p of all) {
+    const v = probed.values[p.market];
+    if (v === undefined || p.free_shipping === v) continue;
+    must(await d.sb.from('products').update({ free_shipping: v }).eq('id', p.id), `livraison de ${p.slug}`);
+    p.free_shipping = v;
+  }
 
   // 5. Photos (partagées entre marchés) : réutilisées si déjà prêtes, sinon traitées
   let photosFresh = false;
@@ -282,7 +332,7 @@ export async function prepareCandidate(c, d, opts = {}) {
   const pipeline_log = {
     attempts: attemptsOf(c), decided_at: c.decided_at ?? null,
     offers: offers.map((o) => ({ market: o.market, itemId: o.itemId, status: o.status, reasons: o.reasons, price: o.detail?.price ?? null, gap: o.gap ?? null })),
-    created: created.map((p) => p.slug), photos: stats, videos, shipping, summary: lines,
+    created: created.map((p) => p.slug), photos: stats, videos, shipping, shipping_check: probed.checks, summary: lines,
   };
   const moved = await leaveInProgress(c, d, { status: 'ready', error: null, product_ids: productIds, ready_at: nowIso, publish_at: publishAt ? publishAt.toISOString() : null, hold_reason: hold, pipeline_log, updated_at: nowIso }, 'passage à « prêt »');
   if (!moved) return { outcome: 'skipped' };
@@ -293,7 +343,7 @@ export async function prepareCandidate(c, d, opts = {}) {
 
 /** Met en ligne un produit prêt dont l'heure est venue, après un dernier contrôle. @returns {{id:string,outcome:string}|null} */
 async function publishOne(c, d) {
-  const prods = must(await d.sb.from('products').select('id, slug, name, market, active, affiliate_url, image_url, images, price, price_currency, price_checked_at, commission_rate, aliexpress_id').in('id', c.product_ids || []), 'lecture des fiches') || [];
+  const prods = must(await d.sb.from('products').select('id, slug, name, market, active, affiliate_url, image_url, images, price, price_currency, price_checked_at, commission_rate, aliexpress_id, free_shipping').in('id', c.product_ids || []), 'lecture des fiches') || [];
   const rowFor = (p) => ({ market: p.market, name: p.name, slug: p.slug, price: p.price, currency: p.price_currency, commission_rate: p.commission_rate });
   const setCandidate = async (patch, what) => must(await d.sb.from('trend_candidates').update({ ...patch, updated_at: d.now().toISOString() }).eq('id', c.id).eq('status', 'ready').select('id'), what) || [];
   const block = async (reason) => {
@@ -334,6 +384,36 @@ async function publishOne(c, d) {
     must(await d.sb.from('products').update(patch).eq('id', p.id), `rafraîchissement ${p.slug}`);
     Object.assign(p, patch);
     d.log(`  ${p.market.toUpperCase()} : prix revérifié ${patch.price} ${patch.price_currency}`);
+  }
+  // Livraison relue juste avant la mise en ligne si la lecture date de plus de 12 h (ou n'a jamais eu lieu) : un produit devenu
+  // non livrable reste en brouillon sur ce marché ; une page illisible reporte la mise en ligne (3 essais), jamais de publication à l'aveugle.
+  if (d.shipping && !transient) {
+    const checked = { ...(c.pipeline_log?.shipping_check || {}) };
+    const candPatch = {};
+    for (const p of prods) {
+      if (p.active || !p.aliexpress_id || blocked.some((b) => b.market === p.market)) continue;
+      const prev = checked[p.market];
+      if (prev?.at && d.now().getTime() - new Date(prev.at).getTime() < SHIPPING_RECHECK_H * 3600000) continue;
+      const r = await d.shipping(p.aliexpress_id, p.market);
+      d.log(`  Livraison ${p.market.toUpperCase()} revérifiée : ${SHIPPING_LABEL[r.status] || r.status}${r.evidence ? ` (${redact(r.evidence)})` : ''}`);
+      if (r.status === 'unavailable') {
+        checked[p.market] = { status: r.status, at: d.now().toISOString() };
+        blocked.push({ market: p.market, reasons: [`non livrable dans ce pays (page AliExpress : ${redact(r.evidence || 'indisponible')})`] });
+      } else if (r.status === 'free' || r.status === 'paid') {
+        checked[p.market] = { status: r.status, at: d.now().toISOString() };
+        const v = r.status === 'free';
+        candPatch[`free_shipping_${p.market}`] = v ? 'Oui' : 'Non';
+        if (p.free_shipping !== v) {
+          must(await d.sb.from('products').update({ free_shipping: v }).eq('id', p.id), `livraison de ${p.slug}`);
+          p.free_shipping = v;
+        }
+      } else {
+        transient = `livraison ${p.market.toUpperCase()} illisible sur la page AliExpress : ${SHIPPING_LABEL[r.status] || r.status}`;
+        break;
+      }
+    }
+    must(await d.sb.from('trend_candidates').update({ ...candPatch, pipeline_log: { ...(c.pipeline_log || {}), shipping_check: checked }, updated_at: d.now().toISOString() }).eq('id', c.id).eq('status', 'ready'), 'enregistrement de la lecture de livraison');
+    c.pipeline_log = { ...(c.pipeline_log || {}), shipping_check: checked };
   }
   if (transient) {
     // Service AliExpress momentanément en panne : on laisse « prêt » et on réessaie au prochain passage (3 fois au plus).
@@ -530,9 +610,16 @@ async function main() {
     // Vidéo YouTube : active seulement si YOUTUBE_API_KEY est renseignée.
     video: process.env.YOUTUBE_API_KEY ? (q) => findVideo(q, { apiKey: process.env.YOUTUBE_API_KEY }) : undefined,
     mail: (payload) => sendMail(renderEmail(payload)),
+    // Lecture de la livraison sur la page AliExpress (navigateur sans écran) ; undefined si coupée (PIPELINE_SHIPPING=off) ou Playwright absent.
+    shipping: (await makeShippingDep({ log })) || undefined,
   };
   const batch = Math.floor(Number(val('limit') || process.env.PIPELINE_BATCH)) || BATCH_DEFAULT;
-  const res = await runOnce(d, { id: val('id'), limit: batch, publish: !args.includes('--no-publish'), redoPhotos: args.includes('--redo-photos') });
+  let res;
+  try {
+    res = await runOnce(d, { id: val('id'), limit: batch, publish: !args.includes('--no-publish'), redoPhotos: args.includes('--redo-photos') });
+  } finally {
+    if (d.shipping?.close) await d.shipping.close();
+  }
 
   const report = finalReport(res);
   if (report) log(`\n${report}`);
