@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { isAdminAuthenticated } from './admin-guard';
+import { HUB_COOKIE, hubDoneToday } from '@/lib/admin-hub';
+import ShopChooser from '@/components/admin/ShopChooser';
 import { getActiveMarket } from '@/lib/get-active-market';
 import { MarketProvider } from '@/lib/market-context';
 import Sidebar from '@/components/admin/Sidebar';
@@ -17,6 +20,11 @@ export const metadata: Metadata = {
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   if (!isAdminAuthenticated()) {
     return <LoginForm />;
+  }
+
+  // Première connexion de la journée : choix du site (Tendpick / Wall Color Studio) avant tout le reste.
+  if (!hubDoneToday(cookies().get(HUB_COOKIE)?.value)) {
+    return <ShopChooser />;
   }
 
   const activeMarket = getActiveMarket();
