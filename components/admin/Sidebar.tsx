@@ -218,6 +218,21 @@ const navSections: NavSection[] = [
     ],
   },
   {
+    label: 'Boutiques',
+    items: [
+      {
+        href: '/admin/wallcolorstudio',
+        label: 'Wall Color Studio',
+        icon: (
+          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h18v14H3zM8 21h8M12 17v4" />
+          </svg>
+        ),
+        exact: false,
+      },
+    ],
+  },
+  {
     label: 'Paramètres',
     items: [
       {
@@ -309,6 +324,19 @@ export default function Sidebar() {
           </svg>
           Voir le site {market.toUpperCase()}
         </a>
+
+        <form action="/api/admin/choose-shop" method="POST">
+          <input type="hidden" name="to" value="reset" />
+          <button
+            type="submit"
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-sm text-gray-500 hover:text-gray-700 hover:bg-gray-50 transition-all"
+          >
+            <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0l-4-4m4 4l-4 4M16 17H4m0 0l4-4m-4 4l4 4" />
+            </svg>
+            Changer de site
+          </button>
+        </form>
 
         <form action="/api/admin/logout" method="POST">
           <button

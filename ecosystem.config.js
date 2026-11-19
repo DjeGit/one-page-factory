@@ -60,6 +60,8 @@ const ENV_ALLOWLIST = [
   //     variable distincte, historique) ────────────────────────────────
   'DATABASE_URL', 'INTERNAL_API_KEY', 'SERPAPI_KEY',
   'ONESIGNAL_API_KEY', 'ONESIGNAL_APP_ID',
+  // ─── Module Wall Color Studio (base et boutique) ───
+  'WCS_DATABASE_URL', 'WCS_SHOP_URL', 'WCS_INTERNAL_API_KEY',
 ];
 
 module.exports = {
