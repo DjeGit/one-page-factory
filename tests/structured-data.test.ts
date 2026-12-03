@@ -34,8 +34,8 @@ describe('ProductStructuredData (audit E5, E5b)', () => {
     const html = renderToStaticMarkup(
       createElement(ProductStructuredData, {
         product: { ...aliexpress, price: 19.9, market: 'es' },
-        categoryName: 'Tecnología',
-        categorySlug: 'tech',
+        categoryName: 'Ordenador',
+        categorySlug: 'ordinateur',
       })
     );
     const ld = extract(html);
@@ -46,7 +46,7 @@ describe('ProductStructuredData (audit E5, E5b)', () => {
     const crumbs = ld['@graph'].find((n: { '@type': string }) => n['@type'] === 'BreadcrumbList');
     expect(crumbs.itemListElement.map((c: { item: string }) => c.item)).toEqual([
       'https://tendpick.es',
-      'https://tendpick.es/c/tecnologia',
+      'https://tendpick.es/c/ordenadores',
       'https://tendpick.es/casque-test',
     ]);
   });

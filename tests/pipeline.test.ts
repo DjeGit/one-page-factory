@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 // @ts-ignore — modules Node purs (.mjs)
 import { checkCandidate, computePublishAt, isPriceStale, parseFreeShipping, publishIssues, needsManualReview, priceGap, shippingState, parseShippingValue, MIN_PHOTOS } from '../scripts/pipeline/gates.mjs';
 // @ts-ignore
@@ -109,10 +109,10 @@ describe('gates', () => {
     expect(checkCandidate({ rating: 3.9, aliexpress_id: '1005010428515910' })[0]).toContain('minimum 4');
     expect(checkCandidate({ rating: null, aliexpress_id: '1005010428515910' })[0]).toContain('absente');
   });
-  it('computePublishAt : 24 h pour la 1re fiche, immédiat ensuite', () => {
+  it('computePublishAt : 12 h de relecture pour chaque produit', () => {
     const now = new Date('2026-11-02T10:00:00Z');
-    expect(computePublishAt(now, 0).toISOString()).toBe('2026-11-03T10:00:00.000Z');
-    expect(computePublishAt(now, 2).toISOString()).toBe(now.toISOString());
+    expect(computePublishAt(now).toISOString()).toBe('2026-11-02T22:00:00.000Z');
+    expect(computePublishAt(now.toISOString()).toISOString()).toBe('2026-11-02T22:00:00.000Z');
   });
   it('prix : écart, ancienneté, livraison gratuite, fiche prête, catégories sensibles', () => {
     expect(priceGap(100, 125)).toBeCloseTo(0.25);
@@ -125,8 +125,8 @@ describe('gates', () => {
     expect(parseFreeShipping(null)).toBe(false);
     expect(publishIssues({ affiliate_url: 'https://s.click.aliexpress.com/e/_a', images: ['x'], price: 10, price_checked_at: '2026-11-02' })).toEqual([]);
     expect(publishIssues({ affiliate_url: 'https://www.aliexpress.com/item/1.html', images: [], price: null, price_checked_at: null })).toHaveLength(3);
-    expect(needsManualReview('puericulture')).toContain('CE');
-    expect(needsManualReview('tech')).toBeNull();
+    expect(needsManualReview('drone')).toBeNull(); // plus de catégorie bébé ni jouets : seul le nom du produit compte
+    expect(needsManualReview('drone', 'Mini drone pour enfants')).toContain('enfant');
   });
 });
 
@@ -267,7 +267,7 @@ describe('notify', () => {
 });
 
 describe('worker', () => {
-  it('OUI → fiches brouillon FR+ES (UK introuvable), photos, prêt à +24 h, puis mise en ligne', async () => {
+  it('OUI → fiches brouillon FR+ES (UK introuvable), photos, prêt à +12 h, puis mise en ligne', async () => {
     const t = tables();
     const { d, clock, mails, offers } = makeDeps(t);
     offers.uk = null;
@@ -275,7 +275,7 @@ describe('worker', () => {
     expect(r.prepared[0].outcome).toBe('ready');
     const c = t.trend_candidates[0];
     expect(c.status).toBe('ready');
-    expect(c.publish_at).toBe('2026-11-03T10:00:00.000Z');
+    expect(c.publish_at).toBe('2026-11-02T22:00:00.000Z');
     expect(c.product_ids).toHaveLength(2);
     expect(t.products.map((p) => p.market).sort()).toEqual(['es', 'fr']);
     expect(t.products.every((p) => p.active === false && p.images.length === 3 && p.image_url === 'products/ae-x-1')).toBe(true);
@@ -291,7 +291,7 @@ describe('worker', () => {
     expect(t.products.some((p) => p.active)).toBe(false);
 
     // après 24 h : prix périmé → revérifié, puis mise en ligne
-    clock.t = new Date('2026-11-03T10:05:00Z');
+    clock.t = new Date('2026-11-03T00:05:00Z');
     const pub = await publishDue(d);
     expect(pub[0].outcome).toBe('live');
     expect(t.products.every((p) => p.active)).toBe(true);
@@ -300,18 +300,17 @@ describe('worker', () => {
     expect(mails.at(-1).kind).toBe('live');
   });
 
-  it('2e produit : mise en ligne immédiate une fois qu\'un produit du flux est déjà en ligne', async () => {
+  it('chaque produit attend 12 h avant sa mise en ligne, même si un autre est déjà en ligne', async () => {
     const t = tables([cand({ id: 'old', aliexpress_id: '9', status: 'live' }), cand({ id: 'c2', aliexpress_id: '1005010428515910' })]);
     const { d } = makeDeps(t);
     await runOnce(d, { publish: false });
-    expect(t.trend_candidates[1].publish_at).toBe('2026-11-02T10:00:00.000Z');
-    const pub = await publishDue(d);
-    expect(pub[0].outcome).toBe('live');
+    expect(t.trend_candidates[1].publish_at).toBe('2026-11-02T22:00:00.000Z');
+    expect(await publishDue(d)).toHaveLength(0);
   });
 
   it('produit pour enfant : jamais de mise en ligne automatique', async () => {
-    const t = tables([cand({ category_slug: 'puericulture' })]);
-    t.categories.push({ id: 'cat-bebe', slug: 'puericulture' });
+    const t = tables([cand({ category_slug: 'drone', name: 'Mini drone pour enfants' })]);
+    t.categories.push({ id: 'cat-drone', slug: 'drone' });
     const { d, clock, mails } = makeDeps(t);
     await runOnce(d);
     expect(t.trend_candidates[0]).toMatchObject({ status: 'ready', publish_at: null });
@@ -392,7 +391,7 @@ describe('worker', () => {
     const t = tables();
     const { d, clock, mails } = makeDeps(t);
     await runOnce(d);
-    clock.t = new Date('2026-11-03T10:05:00Z');
+    clock.t = new Date('2026-11-03T00:05:00Z');
     d.api = { getProduct: async (_i: string, m: string) => detail(m), verify: async () => ({ ok: false, checks: [{ name: 'prix', ok: false, detail: 'écart 40 %' }] }) };
     const pub = await publishDue(d);
     expect(pub[0].outcome).toBe('blocked');
@@ -826,7 +825,7 @@ describe('worker : erreurs, journal et secrets', () => {
     expect(log).toContain('Photos : 5 retenue(s) sur 12 téléchargée(s), 7 écartée(s) (4 refusée(s) par le tri');
     expect(log).toContain('Vidéo : FR trouvée, ES aucune vidéo fiable');
     expect(log).toContain('Livraison gratuite : FR gratuite, ES à vérifier');
-    expect(log).toContain('Mise en ligne prévue : mardi 3 novembre 2026 à 11:00 (heure de Madrid)');
+    expect(log).toContain('Mise en ligne prévue : lundi 2 novembre 2026 à 23:00 (heure de Madrid)');
     expect(mails[0].summary.some((l: string) => l.startsWith('Photos : 5 retenue(s)'))).toBe(true);
     expect(mails[0].warnings.some((w: string) => w.startsWith('Livraison gratuite non relevée (ES)'))).toBe(true);
   });
@@ -857,29 +856,29 @@ describe('worker : erreurs, journal et secrets', () => {
 describe('worker : mise en ligne, aucun contournement', () => {
   const ready = async (over: any = {}, candOver: any = {}) => {
     const r = await readyRun(over, candOver);
-    r.clock.t = new Date('2026-11-03T10:05:00Z'); // 24 h après
+    r.clock.t = new Date('2026-11-03T00:05:00Z'); // 12 h après
     return r;
   };
 
   it('avant l’heure : rien ; deux passages après l’heure : une seule mise en ligne et un seul email', async () => {
     const { t, d, mails } = await ready();
-    d.now = () => new Date('2026-11-03T09:00:00Z');
+    d.now = () => new Date('2026-11-02T21:00:00Z');
     expect(await publishDue(d)).toHaveLength(0);
-    d.now = () => new Date('2026-11-03T10:05:00Z');
+    d.now = () => new Date('2026-11-03T00:05:00Z');
     expect((await publishDue(d))[0].outcome).toBe('live');
     expect(await publishDue(d)).toHaveLength(0);
     expect(mails.filter((m) => m.kind === 'live')).toHaveLength(1);
     expect(t.products.every((p) => p.active)).toBe(true);
   });
 
-  it('catégorie passée en « jouets » après la préparation : la mise en ligne automatique est refusée', async () => {
+  it('nom devenu « jouet pour enfant » après la préparation : la mise en ligne automatique est refusée', async () => {
     const { t, d } = await ready();
-    t.trend_candidates[0].category_slug = 'jeux-jouets';
+    t.trend_candidates[0].name = 'Drone jouet pour enfant';
     expect(await publishDue(d)).toHaveLength(0);
     expect(t.products.some((p) => p.active)).toBe(false);
   });
 
-  it('un nom « enfant » rangé en Tech : jamais en ligne automatiquement', async () => {
+  it('un nom « enfant » rangé en Ordinateur : jamais en ligne automatiquement', async () => {
     const { t, d, mails } = await readyRun({}, { name: 'Montre GPS enfant' });
     expect(t.trend_candidates[0]).toMatchObject({ status: 'ready', publish_at: null });
     expect(t.trend_candidates[0].hold_reason).toContain('enfant');
@@ -889,8 +888,8 @@ describe('worker : mise en ligne, aucun contournement', () => {
   });
 
   it('un produit validé à la main (jouet vérifié) est constaté « en ligne » sans nouvel email', async () => {
-    const t = tables([cand({ category_slug: 'jeux-jouets' })]);
-    t.categories.push({ id: 'cat-jouets', slug: 'jeux-jouets' });
+    const t = tables([cand({ category_slug: 'drone', name: 'Drone jouet' })]);
+    t.categories.push({ id: 'cat-drone', slug: 'drone' });
     const { d, mails, offers } = makeDeps(t);
     offers.uk = null;
     await runOnce(d, { publish: false });
@@ -973,7 +972,7 @@ describe('worker : mise en ligne, aucun contournement', () => {
     const m = makeDeps(t);
     m.offers.uk = null;
     await runOnce(m.d, { publish: false, limit: 2 });
-    m.clock.t = new Date('2026-11-03T10:05:00Z');
+    m.clock.t = new Date('2026-11-03T00:05:00Z');
     t.trend_candidates[0].product_ids = ['inconnu'];
     const res = await publishDue(m.d);
     expect(res.map((r: any) => r.outcome).sort()).toEqual(['blocked', 'live']);
@@ -1117,8 +1116,8 @@ describe('worker : contrôle de la livraison avant publication', () => {
     m.offers.uk = null;
     await runOnce(m.d, { publish: false });
     const prepCalls = calls.length;
-    // 24 h plus tard : lecture périmée → relue ; l'Espagne n'est plus livrable
-    m.clock.t = new Date('2026-11-03T10:05:00Z');
+    // 12 h plus tard : lecture périmée → relue ; l'Espagne n'est plus livrable
+    m.clock.t = new Date('2026-11-03T00:05:00Z');
     m.d.shipping = shipWith({ es: 'unavailable' }, calls);
     const pub = await publishDue(m.d);
     expect(calls.length).toBeGreaterThan(prepCalls);
@@ -1146,7 +1145,7 @@ describe('worker : contrôle de la livraison avant publication', () => {
     const m = makeDeps(t, { shipping: shipWith({}) });
     m.offers.uk = null;
     await runOnce(m.d, { publish: false });
-    m.clock.t = new Date('2026-11-03T10:05:00Z');
+    m.clock.t = new Date('2026-11-03T00:05:00Z');
     m.d.shipping = shipWith({ fr: 'blocked' });
     expect((await publishDue(m.d))[0].outcome).toBe('retry');
     expect((await publishDue(m.d))[0].outcome).toBe('retry');
@@ -1192,5 +1191,22 @@ describe('shipping.mjs auto : relevé automatique des anciennes fiches', () => {
     const r = await autoShipping(fakeDb(t as any), { probe: async (id: string, m: string) => { seen.push(`${id}:${m}`); return { status: 'free', evidence: '' }; }, limit: 1 });
     expect(seen).toEqual(['111111:fr', '111111:es']);
     expect(r.remaining).toBe(2);
+  });
+});
+
+describe('marchés du flux (Royaume-Uni en pause depuis décembre 2026)', () => {
+  it('par défaut : France et Espagne seulement ; PIPELINE_MARKETS=fr,es,uk rouvre le Royaume-Uni', async () => {
+    const saved = process.env.PIPELINE_MARKETS;
+    try {
+      delete process.env.PIPELINE_MARKETS;
+      vi.resetModules();
+      expect((await import('../scripts/pipeline/offers.mjs')).MARKETS).toEqual(['fr', 'es']);
+      process.env.PIPELINE_MARKETS = 'fr, es ,uk,xx';
+      vi.resetModules();
+      expect((await import('../scripts/pipeline/offers.mjs')).MARKETS).toEqual(['fr', 'es', 'uk']);
+    } finally {
+      if (saved === undefined) delete process.env.PIPELINE_MARKETS; else process.env.PIPELINE_MARKETS = saved;
+      vi.resetModules();
+    }
   });
 });

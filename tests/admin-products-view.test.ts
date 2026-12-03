@@ -38,6 +38,14 @@ describe('admin products view', () => {
     expect(r.categories.map((c) => c.slug)).toContain('gaming');
   });
 
+  it('anciennes catégories vides (recentrage) masquées ; les nouvelles restent visibles même vides', () => {
+    const mix = [
+      { id: 'c-old', slug: 'maison-deco', name_fr: 'Maison', name_es: 'Hogar', name_uk: 'Home', icon: '🏠', sort_order: 101 },
+      { id: 'c-new', slug: 'drone', name_fr: 'Drone', name_es: 'Dron', name_uk: 'Drones', icon: '🚁', sort_order: 5 },
+    ];
+    expect(countByCategory([], mix, 'fr').categories.map((c) => c.slug)).toEqual(['drone']);
+  });
+
   it('productsFor', () => {
     expect(productsFor(prods, { kind: 'slug', slug: 'tech' }, cats).map((p) => p.id)).toEqual(['p1', 'p2']);
     expect(productsFor(prods, { kind: 'none' }, cats).map((p) => p.id)).toEqual(['p4', 'p5']);

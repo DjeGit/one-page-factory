@@ -188,26 +188,26 @@ describe('recherche : choix de Claude', () => {
 describe('recherche : ligne enregistrée', () => {
   const choice = { item: item(1), productType: 'montre GPS', reason: 'très demandée' };
   it('prix par marché, UK absent = pas de lien UK, devise contrôlée', () => {
-    const row = buildRow({ week: '2026-11-09', slug: 'tech', choice, details: { fr: detail('fr'), es: detail('es', { price: 41 }), uk: null } });
-    expect(row).toMatchObject({ aliexpress_id: item(1).productId, week: '2026-11-09', category_slug: 'tech', price_fr: 40, price_es: 41, price_uk: null, url_uk: null, product_type: 'montre GPS', commission_fr: 0.07 });
+    const row = buildRow({ week: '2026-11-09', slug: 'ordinateur', choice, details: { fr: detail('fr'), es: detail('es', { price: 41 }), uk: null } });
+    expect(row).toMatchObject({ aliexpress_id: item(1).productId, week: '2026-11-09', category_slug: 'ordinateur', price_fr: 40, price_es: 41, price_uk: null, url_uk: null, product_type: 'montre GPS', commission_fr: 0.07 });
     expect(row.url_fr).toBe(`https://www.aliexpress.com/item/${item(1).productId}.html`);
     expect(row.note).toContain('très demandée');
     expect(row.reviews).toBeNull();
     // l'API répond en dollars pour l'Espagne : pas de prix ES
-    const usd = buildRow({ week: 'w', slug: 'tech', choice, details: { fr: detail('fr'), es: detail('es', { currency: 'USD' }), uk: detail('uk') } });
+    const usd = buildRow({ week: 'w', slug: 'ordinateur', choice, details: { fr: detail('fr'), es: detail('es', { currency: 'USD' }), uk: detail('uk') } });
     expect(usd.price_es).toBeNull();
     expect(usd.price_uk).toBe(34);
     expect(usd.url_uk).not.toBeNull();
   });
   it('relevé UK en erreur (limite de l\'API) : le lien UK est gardé, pas déclaré absent', () => {
-    const row = buildRow({ week: 'w', slug: 'tech', choice, details: { fr: detail('fr'), es: detail('es'), uk: { error: true } } });
+    const row = buildRow({ week: 'w', slug: 'ordinateur', choice, details: { fr: detail('fr'), es: detail('es'), uk: { error: true } } });
     expect(row.price_uk).toBeNull();
     expect(row.url_uk).toBe(`https://www.aliexpress.com/item/${item(1).productId}.html`);
-    expect(buildRow({ week: 'w', slug: 'tech', choice, details: { fr: { error: true }, es: { error: true }, uk: { error: true } } })).toBeNull();
+    expect(buildRow({ week: 'w', slug: 'ordinateur', choice, details: { fr: { error: true }, es: { error: true }, uk: { error: true } } })).toBeNull();
   });
   it('produit introuvable partout ou sans lien affilié : écarté', () => {
-    expect(buildRow({ week: 'w', slug: 'tech', choice, details: { fr: null, es: null, uk: null } })).toBeNull();
-    expect(buildRow({ week: 'w', slug: 'tech', choice, details: { fr: detail('fr', { promotionLink: null }), es: null, uk: null } })).toBeNull();
+    expect(buildRow({ week: 'w', slug: 'ordinateur', choice, details: { fr: null, es: null, uk: null } })).toBeNull();
+    expect(buildRow({ week: 'w', slug: 'ordinateur', choice, details: { fr: detail('fr', { promotionLink: null }), es: null, uk: null } })).toBeNull();
   });
 });
 
@@ -226,17 +226,17 @@ function makeDeps(over: any = {}) {
 describe('recherche : semaine complète', () => {
   it('une catégorie : 5 produits au plus, 3 marchés relevés, sans doublon', async () => {
     const { deps, calls } = makeDeps();
-    const r = await searchWeek(deps, { week: '2026-11-09', categories: ['tech'], exclude: new Set(), cfg: { ...DEFAULTS, perCategory: 5 } });
+    const r = await searchWeek(deps, { week: '2026-11-09', categories: ['ordinateur'], exclude: new Set(), cfg: { ...DEFAULTS, perCategory: 5 } });
     expect(r.rows.length).toBeLessThanOrEqual(5);
     expect(r.rows.length).toBeGreaterThan(0);
-    expect(calls.search).toBe(CATEGORY_QUERIES.tech.length);
+    expect(calls.search).toBe(CATEGORY_QUERIES.ordinateur.length);
     expect(calls.product).toBe(r.rows.length * 3);
     expect(new Set(r.rows.map((x: any) => x.aliexpress_id)).size).toBe(r.rows.length);
     expect(r.warnings.join(' ')).toContain('classé par la note calculée');
   });
   it('un produit déjà connu n\'est pas reproposé', async () => {
     const { deps } = makeDeps({ search: async () => [item(1), item(2), item(3)] });
-    const r = await searchWeek(deps, { week: 'w', categories: ['tech'], exclude: new Set([item(1).productId]), cfg: { ...DEFAULTS, perCategory: 5 } });
+    const r = await searchWeek(deps, { week: 'w', categories: ['ordinateur'], exclude: new Set([item(1).productId]), cfg: { ...DEFAULTS, perCategory: 5 } });
     expect(r.rows.map((x: any) => x.aliexpress_id)).not.toContain(item(1).productId);
     expect(r.rows).toHaveLength(2);
   });
@@ -246,7 +246,7 @@ describe('recherche : semaine complète', () => {
       search: async () => [item(1), item(2), item(3)], sleep: async () => {},
       getProduct: async (id: string, m: string) => { const k = `${id}-${m}`; if (m === 'uk' && !seen.has(k)) { seen.add(k); throw new Error('API AliExpress : ApiCallLimit'); } return detail(m); },
     });
-    const r = await searchWeek(deps, { week: 'w', categories: ['tech'], cfg: { ...DEFAULTS, perCategory: 3 } });
+    const r = await searchWeek(deps, { week: 'w', categories: ['ordinateur'], cfg: { ...DEFAULTS, perCategory: 3 } });
     expect(r.rows).toHaveLength(3);
     expect(r.detailErrors).toBe(0);
     expect(r.rows.every((x: any) => x.price_uk === 34)).toBe(true);
@@ -254,7 +254,7 @@ describe('recherche : semaine complète', () => {
   });
   it('relevés de prix en erreur persistants : comptés, signalés, et le produit reste proposé', async () => {
     const { deps } = makeDeps({ sleep: async () => {}, search: async () => [item(1), item(2), item(3)], getProduct: async (_id: string, m: string) => { if (m === 'uk') throw new Error('API AliExpress : ApiCallLimit'); return detail(m); } });
-    const r = await searchWeek(deps, { week: 'w', categories: ['tech'], cfg: { ...DEFAULTS, perCategory: 3 } });
+    const r = await searchWeek(deps, { week: 'w', categories: ['ordinateur'], cfg: { ...DEFAULTS, perCategory: 3 } });
     expect(r.rows).toHaveLength(3);
     expect(r.detailErrors).toBe(3);
     expect(r.warnings.join(' ')).toContain('relevé(s) de prix sont restés impossibles');
@@ -263,7 +263,7 @@ describe('recherche : semaine complète', () => {
   it('une recherche en erreur ne bloque pas les autres, mais est comptée', async () => {
     let n = 0;
     const { deps } = makeDeps({ search: async () => { n++; if (n === 1) throw new Error('API AliExpress : 429'); return [item(n * 10), item(n * 10 + 1), item(n * 10 + 2)]; } });
-    const r = await searchWeek(deps, { week: 'w', categories: ['tech'] });
+    const r = await searchWeek(deps, { week: 'w', categories: ['ordinateur'] });
     expect(r.searchErrors).toBe(1);
     expect(r.rows.length).toBeGreaterThan(0);
   });
@@ -281,7 +281,7 @@ describe('recherche : enregistrement et sécurité', () => {
       { id: 'c', aliexpress_id: '3', week: '2026-11-02', decision: 'yes', status: 'live' },
     );
     const { deps } = makeDeps();
-    const r = await runSearch(deps, { sb: fakeDb(t), now: NOW, categories: ['tech'], cfg: { ...DEFAULTS, perCategory: 4 } });
+    const r = await runSearch(deps, { sb: fakeDb(t), now: NOW, categories: ['ordinateur'], cfg: { ...DEFAULTS, perCategory: 4 } });
     expect(r.error).toBeUndefined();
     expect(r.week).toBe('2026-11-09');
     expect(r.created).toBeGreaterThan(0);
@@ -296,11 +296,11 @@ describe('recherche : enregistrement et sécurité', () => {
     const t = tables();
     for (let i = 0; i < DEFAULTS.alreadyDone; i++) t.trend_candidates.push({ id: `x${i}`, aliexpress_id: `9${i}`, week: '2026-11-09', decision: 'pending', status: 'candidate' });
     const { deps, calls } = makeDeps();
-    const r = await runSearch(deps, { sb: fakeDb(t), now: NOW, categories: ['tech'] });
+    const r = await runSearch(deps, { sb: fakeDb(t), now: NOW, categories: ['ordinateur'] });
     expect(r.skipped).toContain('déjà');
     expect(calls.search).toBe(0);
     expect(reportText(r)).toContain('Rien à faire');
-    const forced = await runSearch(deps, { sb: fakeDb(t), now: NOW, force: true, categories: ['tech'], cfg: { ...DEFAULTS, perCategory: 2 } });
+    const forced = await runSearch(deps, { sb: fakeDb(t), now: NOW, force: true, categories: ['ordinateur'], cfg: { ...DEFAULTS, perCategory: 2 } });
     expect(forced.skipped).toBeUndefined();
     expect(calls.search).toBeGreaterThan(0);
   });
@@ -308,7 +308,7 @@ describe('recherche : enregistrement et sécurité', () => {
     const t = tables();
     t.trend_candidates.push({ id: 'a', aliexpress_id: '1', week: '2026-11-02', decision: 'pending', status: 'candidate' });
     const { deps } = makeDeps({ search: async () => { throw new Error('API AliExpress : 500'); } });
-    const r = await runSearch(deps, { sb: fakeDb(t), now: NOW, categories: ['tech'] });
+    const r = await runSearch(deps, { sb: fakeDb(t), now: NOW, categories: ['ordinateur'] });
     expect(r.error).toContain('rien n\'a été modifié');
     expect(t.trend_candidates).toHaveLength(1);
     expect(reportText(r)).toContain('ÉCHEC');
@@ -317,7 +317,7 @@ describe('recherche : enregistrement et sécurité', () => {
     const t = tables();
     t.trend_candidates.push({ id: 'a', aliexpress_id: '1', week: '2026-11-02', decision: 'pending', status: 'candidate' });
     const { deps } = makeDeps();
-    const r = await runSearch(deps, { sb: fakeDb(t), now: NOW, dryRun: true, categories: ['tech'], cfg: { ...DEFAULTS, perCategory: 3 } });
+    const r = await runSearch(deps, { sb: fakeDb(t), now: NOW, dryRun: true, categories: ['ordinateur'], cfg: { ...DEFAULTS, perCategory: 3 } });
     expect(r.preview.length).toBeGreaterThan(0);
     expect(t.trend_candidates).toHaveLength(1);
     expect(reportText(r)).toContain('SIMULATION');
@@ -452,12 +452,12 @@ describe('photos : images supplémentaires', () => {
 describe('worker : reprise des photos d\'un produit déjà en ligne', () => {
   it('photos_status « redo » → le tri est refait, les fiches reçoivent les nouvelles photos, puis plus rien à reprendre', async () => {
     const cand = {
-      id: 'c1', aliexpress_id: '1005010428515910', week: '2026-11-02', category_slug: 'tech', name: 'Garmin Forerunner 165', rating: 4.8,
+      id: 'c1', aliexpress_id: '1005010428515910', week: '2026-11-02', category_slug: 'ordinateur', name: 'Garmin Forerunner 165', rating: 4.8,
       price_fr: 40, price_es: 40, price_uk: null, url_fr: 'https://www.aliexpress.com/item/1005010428515910.html', url_uk: null,
       free_shipping_fr: 'Oui', free_shipping_es: 'Oui', free_shipping_uk: null, product_type: 'montre GPS', note: null,
       decision: 'yes', status: 'live', decided_at: '2026-11-02T08:00:00Z', photos: [], photos_status: 'redo', image_urls: ['https://ae01.alicdn.com/kf/a.jpg'], pipeline_log: null, product_ids: [], published_at: '2026-11-03T10:00:00Z',
     };
-    const t: any = { trend_candidates: [cand], products: [], categories: [{ id: 'cat-tech', slug: 'tech' }] };
+    const t: any = { trend_candidates: [cand], products: [], categories: [{ id: 'cat-ordi', slug: 'ordinateur' }] };
     const asked: any[] = [];
     const WARRANTY: Record<string, string> = { fr: 'Produit garanti.', es: 'Producto garantizado.', en: 'Warranty as stated in the offer.' };
     const goodRaw = (lang: string) => ({

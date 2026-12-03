@@ -23,32 +23,29 @@ import { CURRENCY, MARKETS } from './offers.mjs';
 import { redact } from './safe.mjs';
 
 export const CATEGORY_LABELS = {
-  tech: 'Tech', 'mode-beaute': 'Mode & Beauté', 'maison-deco': 'Maison & Déco', 'sport-bien-etre': 'Sport & Bien-être',
-  'art-design': 'Art & Design', loisirs: 'Loisirs', 'jeux-jouets': 'Jeux & Jouets', puericulture: 'Bébé & Puériculture',
+  ordinateur: 'Ordinateur', 'instruments-musique': 'Instruments de musique', son: 'Son', image: 'Image', drone: 'Drone', 'imprimante-3d': 'Imprimante 3D',
 };
 
 /** Mots-clés (anglais : c'est la langue où AliExpress renvoie le plus de résultats) interrogés pour chaque catégorie. À ajuster librement. */
 export const CATEGORY_QUERIES = {
-  tech: ['smart watch', 'smart glasses', 'wireless earbuds', 'graphics card', 'mini projector', 'power bank'],
-  'mode-beaute': ['led face mask', 'hair straightener brush', 'electric facial cleanser', 'jewelry set', 'eyelash curler heated', 'makeup brush set', 'automatic hair curler', 'electric shaver women'],
-  'maison-deco': ['robot vacuum cleaner', 'led strip lights', 'air fryer', 'smart plug', 'humidifier'],
-  'sport-bien-etre': ['massage gun', 'resistance bands', 'yoga mat', 'smart jump rope', 'neck massager'],
-  'art-design': ['diamond painting kit', 'drawing tablet', '3d printing pen', 'acrylic paint set', 'sketchbook set'],
-  loisirs: ['camping lantern', 'fishing reel', 'foldable drone', 'binoculars', 'portable speaker'],
-  'jeux-jouets': ['building blocks', 'rc car', 'board game', 'jigsaw puzzle', 'plush toy', 'magnetic building tiles', 'remote control robot', 'educational toy kids', 'fidget toy'],
-  puericulture: ['baby monitor', 'baby stroller organizer', 'baby carrier', 'bottle sterilizer', 'baby bath toys', 'baby stroller', 'baby sleeping bag', 'baby high chair', 'portable baby bed'],
+  ordinateur: ['mini pc', 'laptop', 'mechanical keyboard', 'gaming mouse', 'portable monitor', 'nvme ssd', 'usb c hub', 'graphics card'],
+  'instruments-musique': ['electric guitar', 'ukulele', 'digital piano', 'midi keyboard controller', 'electronic drum kit', 'guitar effects pedal', 'synthesizer', 'violin'],
+  son: ['bluetooth speaker', 'wireless earbuds', 'open ear headphones', 'hifi mp3 player', 'usb dac amplifier', 'soundbar', 'turntable vinyl', 'noise cancelling headphones'],
+  image: ['mini projector', '4k projector', 'portable projector', 'smart tv box', 'projector screen', 'led tv'],
+  drone: ['drone with camera', 'foldable drone 4k', 'fpv drone', 'gps drone', 'mini drone', 'dji drone'],
+  'imprimante-3d': ['3d printer', 'resin 3d printer', 'fdm 3d printer', 'pla filament', 'creality 3d printer', 'bambu lab', 'anycubic', 'elegoo'],
 };
 
 export const DEFAULTS = {
-  perCategory: 10,      // produits proposés par catégorie
-  shortlist: 40,        // produits soumis au classement de Claude (assez large pour qu'il en reste 10 bien dans la catégorie)
+  perCategory: 20,      // produits proposés par catégorie (décembre 2026 : 15 à 20, tu choisis ceux que tu mets en vedette)
+  shortlist: 60,        // produits soumis au classement de Claude (assez large pour qu'il en reste 10 bien dans la catégorie)
   minRating: 4.5,       // note idéale (sur 5)
   floorRating: 4.0,     // note minimale acceptée si la catégorie manque de produits (même seuil que le flux du OUI)
   minSales: 100,        // commandes récentes minimales
   minPrice: 8,          // en euros : on évite les prix les plus bas
   maxPrice: 1500,
   refusedCooldownWeeks: 8, // un produit refusé ne revient pas avant ce délai
-  alreadyDone: 40,      // au moins ce nombre de candidats cette semaine : la recherche est considérée comme déjà faite
+  alreadyDone: 60,      // au moins ce nombre de candidats cette semaine : la recherche est considérée comme déjà faite
 };
 
 const num = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));

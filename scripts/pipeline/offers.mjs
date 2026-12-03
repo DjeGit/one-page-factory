@@ -1,7 +1,8 @@
 // Offre AliExpress d'un candidat sur chaque marché : produit présent ? lien affilié vérifié ? prix cohérent ?
 import { MAX_PRICE_GAP, isAliexpressLink, isNeutralAliexpressUrl, priceGap } from './gates.mjs';
 
-export const MARKETS = ['fr', 'es', 'uk'];
+// Décembre 2026 : France et Espagne seulement, le Royaume-Uni est en pause. Pour le rouvrir : PIPELINE_MARKETS=fr,es,uk dans .env.local.
+export const MARKETS = (process.env.PIPELINE_MARKETS || 'fr,es').split(',').map((m) => m.trim()).filter((m) => ['fr', 'es', 'uk'].includes(m));
 export const CURRENCY = { fr: 'EUR', es: 'EUR', uk: 'GBP' };
 
 const idFromUrl = (u) => (String(u || '').match(/\/item\/(\d{6,})/) || [])[1] || null;

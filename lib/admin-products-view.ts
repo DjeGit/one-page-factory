@@ -55,8 +55,9 @@ export function categoryName(cat: ViewCategory, market: string): string {
   return (market === 'es' ? cat.name_es : market === 'uk' ? cat.name_uk : cat.name_fr) || cat.name_fr;
 }
 
-/** Les catégories historiques vides (ex. « gaming » remplacée par « jeux-jouets ») ne s'affichent pas. */
-const isLegacyEmpty = (c: ViewCategory, total: number) => total === 0 && /^gaming/.test(c.slug);
+/** Les catégories historiques vides (retirées au recentrage de décembre 2026, ou « gaming » avant) ne s'affichent pas. */
+const RETIRED_SLUGS = /^(gaming|tech|mode-beaute|maison-deco|sport-bien-etre|jeux-jouets|art-design|loisirs|puericulture|best-of-amazon)/;
+const isLegacyEmpty = (c: ViewCategory, total: number) => total === 0 && RETIRED_SLUGS.test(c.slug);
 
 /** Une carte par catégorie, dans l'ordre du site, plus les totaux « tous » et « sans catégorie ». */
 export function countByCategory(products: ViewProduct[], categories: ViewCategory[], market: string) {

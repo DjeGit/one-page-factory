@@ -2,11 +2,13 @@
 
 export const MIN_RATING = 4;
 export const MAX_PRICE_GAP = 0.2; // écart maximal entre le prix du jour de la recherche et celui de l'API
-export const FIRST_PUBLISH_DELAY_H = 24;
+export const PUBLISH_DELAY_H = 12; // délai de relecture avant la mise en ligne de chaque produit choisi (décembre 2026 : 24 h pour le 1er seulement avant)
 export const MIN_PHOTOS = 3; // même minimum que scripts/photos/pipeline.mjs
 // Produits pour enfants : marquage CE et normes à vérifier à la main avant toute mise en ligne.
-const MANUAL_REVIEW = { puericulture: 'produit pour bébé : vérifier le marquage CE et les normes', 'jeux-jouets': 'jouet : vérifier le marquage CE et les normes' };
-// Un produit pour enfant peut être rangé dans une autre catégorie (ex. « montre enfant » en Tech) : on repère aussi les mots du nom.
+// Depuis le recentrage de décembre 2026 il n'y a plus de catégorie bébé ni jouets : seul le nom du produit déclenche ce contrôle
+// (ex. « drone pour enfants »).
+const MANUAL_REVIEW = {};
+// Un produit pour enfant peut être rangé dans n'importe quelle catégorie : on repère les mots du nom.
 const CHILD_WORDS = /\b(bebes?|enfants?|jouets?|poussettes?|biberons?|puericultur\w*|kids?|child|children|toys?|baby|babies|infants?|ninos?|ninas?|juguetes?|infantil\w*)\b/;
 
 const plain = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -84,11 +86,9 @@ export function publishIssues(p, { minPhotos = 0, aliexpressOnly = false, now } 
   return issues;
 }
 
-/** 1re fiche du flux : 24 h de délai ; ensuite mise en ligne immédiate une fois les contrôles verts. */
-export function computePublishAt(now, liveCount) {
-  const t = new Date(now);
-  if (!liveCount) t.setTime(t.getTime() + FIRST_PUBLISH_DELAY_H * 3600 * 1000);
-  return t;
+/** Chaque produit choisi attend PUBLISH_DELAY_H avant sa mise en ligne (temps de relire ou d'annuler), puis part si les contrôles sont verts. */
+export function computePublishAt(now) {
+  return new Date(new Date(now).getTime() + PUBLISH_DELAY_H * 3600 * 1000);
 }
 
 /** Le prix a été relevé un autre jour que « maintenant » (Madrid) : on le revérifie avant de l'afficher. */

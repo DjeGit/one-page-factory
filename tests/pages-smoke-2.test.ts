@@ -91,7 +91,7 @@ function product(over: Record<string, unknown> = {}) {
 beforeEach(() => {
   clearTtlCache();
   state.host = 'tendpick.fr';
-  state.categories = [{ id: 'c1', slug: 'tech', name_fr: 'Tech', name_es: 'Tecnología', name_uk: 'Tech', icon: null }];
+  state.categories = [{ id: 'c1', slug: 'ordinateur', name_fr: 'Ordinateur', name_es: 'Ordenador', name_uk: 'Computers', icon: null }];
   state.products = [product(), product({ id: 'p2', slug: 'montre-amazon', name: 'Montre Amazon', affiliate_url: 'https://www.amazon.fr/dp/B0', price: 100, redirect_code: 'zzz' })];
   state.posts = [];
 });
@@ -143,15 +143,15 @@ describe('/bio (page lien en bio)', () => {
 
 describe('sitemap et robots', () => {
   it('sitemap : uniquement des contenus du marché, catégories non vides, pas de page légale', async () => {
-    state.categories.push({ id: 'c-vide', slug: 'loisirs', name_fr: 'Loisirs', name_es: 'Ocio', name_uk: 'Hobbies' });
+    state.categories.push({ id: 'c-vide', slug: 'drone', name_fr: 'Drone', name_es: 'Dron', name_uk: 'Drones' });
     state.products.push(product({ id: 'p9', slug: 'produit-es', market: 'es' }), product({ id: 'p10', slug: 'inactif', active: false }));
     const urls = (await sitemap()).map((u) => u.url);
     expect(urls).toContain('https://tendpick.fr');
     expect(urls).toContain('https://tendpick.fr/casque-aliexpress');
-    expect(urls).toContain('https://tendpick.fr/c/tech-gadgets');
+    expect(urls).toContain('https://tendpick.fr/c/ordinateurs');
     expect(urls).not.toContain('https://tendpick.fr/produit-es');
     expect(urls).not.toContain('https://tendpick.fr/inactif');
-    expect(urls.some((u) => u.includes('/c/loisirs'))).toBe(false);
+    expect(urls.some((u) => u.includes('/c/drones'))).toBe(false);
     expect(urls.some((u) => u.includes('mentions-legales') || u.includes('politique-confidentialite'))).toBe(false);
     expect(urls.every((u) => u.startsWith('https://tendpick.fr'))).toBe(true);
     // pas de blog sans article publié
@@ -162,7 +162,7 @@ describe('sitemap et robots', () => {
     state.host = 'tendpick.es';
     state.products = [product({ market: 'es', slug: 'producto' })];
     const urls = (await sitemap()).map((u) => u.url);
-    expect(urls).toContain('https://tendpick.es/c/tecnologia');
+    expect(urls).toContain('https://tendpick.es/c/ordenadores');
     expect(urls.every((u) => u.startsWith('https://tendpick.es'))).toBe(true);
   });
 

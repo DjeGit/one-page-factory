@@ -3,14 +3,12 @@
  */
 
 export const TREND_CATEGORIES: { slug: string; label: string }[] = [
-  { slug: 'tech', label: 'Tech' },
-  { slug: 'mode-beaute', label: 'Mode & Beauté' },
-  { slug: 'maison-deco', label: 'Maison & Déco' },
-  { slug: 'sport-bien-etre', label: 'Sport & Bien-être' },
-  { slug: 'art-design', label: 'Art & Design' },
-  { slug: 'loisirs', label: 'Loisirs' },
-  { slug: 'jeux-jouets', label: 'Jeux & Jouets' },
-  { slug: 'puericulture', label: 'Bébé & Puériculture' },
+  { slug: 'ordinateur', label: 'Ordinateur' },
+  { slug: 'instruments-musique', label: 'Instruments de musique' },
+  { slug: 'son', label: 'Son' },
+  { slug: 'image', label: 'Image' },
+  { slug: 'drone', label: 'Drone' },
+  { slug: 'imprimante-3d', label: 'Imprimante 3D' },
 ];
 
 export type TrendDecision = 'pending' | 'yes' | 'no';
@@ -308,14 +306,12 @@ export function trendLockState(c: Pick<TrendCandidate, 'decision' | 'status'>): 
 
 /** Icônes de secours (les mêmes que la table « categories » de la page Produits, qui reste prioritaire). */
 export const TREND_CATEGORY_ICONS: Record<string, string> = {
-  tech: '💻',
-  'mode-beaute': '💄',
-  'maison-deco': '🏠',
-  'sport-bien-etre': '🏋️',
-  'art-design': '🎨',
-  loisirs: '🎯',
-  'jeux-jouets': '🧸',
-  puericulture: '🍼',
+  ordinateur: '💻',
+  'instruments-musique': '🎸',
+  son: '🎧',
+  image: '📺',
+  drone: '🚁',
+  'imprimante-3d': '🖨️',
 };
 
 export interface TrendWeek {

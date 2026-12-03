@@ -9,7 +9,7 @@
 //   node --env-file=.env.local scripts/pipeline/worker.mjs --no-publish                                (prépare sans mettre en ligne)
 //
 // Pour chaque produit OUI (status 'validated') : liens affiliés vérifiés par marché → textes → fiches brouillon →
-// photos → vidéo → status 'ready' + email. La mise en ligne a lieu à publish_at (24 h pour la 1re fiche du flux, ensuite immédiate),
+// photos → vidéo → status 'ready' + email. La mise en ligne a lieu à publish_at (12 h après la préparation de chaque produit : temps de relire ou d'annuler),
 // uniquement si tous les contrôles sont verts. Rien n'est jamais publié sur un échec.
 //
 // Livraison (contrôle automatique, scripts/pipeline/shipping-probe.mjs) : avant de créer les fiches, la page AliExpress de chaque marché
@@ -40,8 +40,7 @@ const SHIPPING_RECHECK_H = 12; // lecture de la livraison plus ancienne que cela
 const SHIPPING_LABEL = { free: 'gratuite', paid: 'payante ou conditionnelle', unavailable: 'produit non livrable dans ce pays', blocked: 'vérification AliExpress (captcha)', unknown: 'aucune mention lisible', error: 'page inaccessible' };
 const PRODUCT_COLS = 'id, slug, name, market, aliexpress_id, active, images, image_url, video_url, free_shipping, source_product_ref';
 const CATEGORY_LABELS = {
-  tech: 'Tech', 'mode-beaute': 'Mode & Beauté', 'maison-deco': 'Maison & Déco', 'sport-bien-etre': 'Sport & Bien-être',
-  'art-design': 'Art & Design', loisirs: 'Loisirs', 'jeux-jouets': 'Jeux & Jouets', puericulture: 'Bébé & Puériculture',
+  ordinateur: 'Ordinateur', 'instruments-musique': 'Instruments de musique', son: 'Son', image: 'Image', drone: 'Drone', 'imprimante-3d': 'Imprimante 3D',
 };
 
 export const ymd = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Europe/Madrid' });
@@ -325,8 +324,7 @@ export async function prepareCandidate(c, d, opts = {}) {
   if (issues.length) return fail(c, d, `contrôle final : ${issues.join(' ; ')}`, { product_ids: productIds, products: summaryRows() });
 
   const hold = needsManualReview(c.category_slug, c.name, c.product_type);
-  const liveCount = (await d.sb.from('trend_candidates').select('id', { count: 'exact', head: true }).eq('status', 'live')).count || 0;
-  const publishAt = hold ? null : computePublishAt(d.now(), liveCount);
+  const publishAt = hold ? null : computePublishAt(d.now());
   const lines = summaryLines({ offers, photos: stats, videos, shipping, publishAt, hold });
   const nowIso = d.now().toISOString();
   const pipeline_log = {
@@ -366,7 +364,7 @@ async function publishOne(c, d) {
   const gate = checkCandidate(c);
   if (gate.length) return block(`contrôle refait : ${gate.join(' ; ')}`);
 
-  // Prix trop ancien (attente de 24 h) : relevé et lien revérifiés avant d'afficher quoi que ce soit.
+  // Prix trop ancien (attente de 12 h) : relevé et lien revérifiés avant d'afficher quoi que ce soit.
   const blocked = [];
   let transient = null;
   for (const p of prods) {

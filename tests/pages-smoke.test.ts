@@ -48,7 +48,7 @@ vi.mock('@/lib/site-products', async (orig) => {
 import ProductPage, { generateMetadata as productMetadata } from '@/app/[slug]/page';
 import CategoryPage, { generateMetadata as categoryMetadata } from '@/app/c/[slug]/page';
 
-const category = { id: 'c-tech', slug: 'tech', name_fr: 'Tech & Gadgets', name_es: 'Tecnología', name_uk: 'Tech & Gadgets', icon: null };
+const category = { id: 'c-tech', slug: 'ordinateur', name_fr: 'Ordinateur', name_es: 'Ordenador', name_uk: 'Computers', icon: null };
 
 function product(over: Record<string, unknown> = {}) {
   return {
@@ -192,40 +192,46 @@ describe('pages catégorie', () => {
   const render = async (slug: string) => renderToStaticMarkup(await CategoryPage({ params: { slug } }));
 
   it('catégorie avec produit : liste de vignettes + fil d’Ariane structuré', async () => {
-    const html = await render('tech-gadgets');
+    const html = await render('ordinateurs');
     expect(html).toContain('Montre Garmin Forerunner 265');
     expect(html).toContain('BreadcrumbList');
   });
 
   it('catégorie VIDE sur ce marché : 404 (pas de page « bientôt disponible » à indexer)', async () => {
     state.host = 'tendpick.es';
-    await expect(render('tecnologia')).rejects.toThrow('NEXT_NOT_FOUND');
+    await expect(render('ordenadores')).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
   it('slug inconnu : 404', async () => {
     await expect(render('n-importe-quoi')).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
-  it('anciens slugs : redirection permanente vers la catégorie du marché', async () => {
-    state.categories = [category, { id: 'c-jeux', slug: 'jeux-jouets', name_fr: 'Jeux & Jouets', name_es: 'Juguetes y juegos', name_uk: 'Toys & Games', icon: null }];
-    state.products = [product({ category_id: 'c-jeux' }), product({ id: 'p9', slug: 'jouet-es', market: 'es', category_id: 'c-jeux' })];
-    await expect(render('gaming')).rejects.toThrow('REDIRECT:/c/jeux-jouets');
-    await expect(render('gaming-casino-paris')).rejects.toThrow('REDIRECT:/c/jeux-jouets');
+  it('slug de base ou slug d’un autre marché : redirection permanente vers l’adresse du marché', async () => {
+    state.categories = [category, { id: 'c-instr', slug: 'instruments-musique', name_fr: 'Instruments de musique', name_es: 'Instrumentos musicales', name_uk: 'Musical instruments', icon: null }];
+    state.products = [product({ category_id: 'c-instr' }), product({ id: 'p9', slug: 'guitare-es', market: 'es', category_id: 'c-instr' })];
+    await expect(render('instruments-musique')).rejects.toThrow('REDIRECT:/c/instruments-de-musique');
     // slug d'un autre marché sur le domaine français
-    await expect(render('juguetes-juegos')).rejects.toThrow('REDIRECT:/c/jeux-jouets');
+    await expect(render('instrumentos-musicales')).rejects.toThrow('REDIRECT:/c/instruments-de-musique');
     state.host = 'tendpick.es';
-    await expect(render('gaming')).rejects.toThrow('REDIRECT:/c/juguetes-juegos');
+    await expect(render('instruments-musique')).rejects.toThrow('REDIRECT:/c/instrumentos-musicales');
     // le bon slug répond normalement
-    expect(await render('juguetes-juegos')).toContain('jouet-es');
+    expect(await render('instrumentos-musicales')).toContain('guitare-es');
+  });
+
+  it('catégories retirées au recentrage : redirection 301 vers /produits (pas de 404)', async () => {
+    for (const old of ['tech-gadgets', 'tech', 'gaming', 'gaming-casino-paris', 'juguetes-juegos', 'bebe-puericulture']) {
+      await expect(render(old), old).rejects.toThrow('REDIRECT:/produits');
+    }
+    expect(await categoryMetadata({ params: { slug: 'tech-gadgets' } })).toEqual({});
   });
 
   it('hreflang : seulement les marchés qui ont un produit dans la catégorie', async () => {
     state.products = [product(), product({ id: 'p2', slug: 'p-uk', market: 'uk' })];
-    const md = await categoryMetadata({ params: { slug: 'tech-gadgets' } });
+    const md = await categoryMetadata({ params: { slug: 'ordinateurs' } });
     const langs = md.alternates?.languages as Record<string, string>;
     expect(Object.keys(langs).sort()).toEqual(['en', 'fr', 'x-default']);
-    expect(langs.fr).toBe('https://tendpick.fr/c/tech-gadgets');
-    expect(langs.en).toBe('https://tendpick.com/c/tech-gadgets');
-    expect(md.alternates?.canonical).toBe('https://tendpick.fr/c/tech-gadgets');
+    expect(langs.fr).toBe('https://tendpick.fr/c/ordinateurs');
+    expect(langs.en).toBe('https://tendpick.com/c/computers');
+    expect(md.alternates?.canonical).toBe('https://tendpick.fr/c/ordinateurs');
   });
 });

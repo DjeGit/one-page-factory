@@ -12,5 +12,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+    // Le code du Royaume-Uni existe toujours (pause décembre 2026) : les tests le couvrent ; le défaut fr,es est vérifié à part (pipeline.test.ts).
+    env: { PIPELINE_MARKETS: 'fr,es,uk' },
   },
 });

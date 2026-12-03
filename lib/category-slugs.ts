@@ -17,27 +17,36 @@ import { MARKET_HREFLANG, MARKET_ORIGIN } from '@/lib/site-url';
  * app/c/[slug]/page.tsx.
  */
 const LOCALIZED: Record<string, Record<Market, string>> = {
-  tech: { fr: 'tech-gadgets', es: 'tecnologia', uk: 'tech-gadgets' },
-  'mode-beaute': { fr: 'mode-beaute', es: 'moda-belleza', uk: 'fashion-beauty' },
-  'maison-deco': { fr: 'maison-deco', es: 'hogar-decoracion', uk: 'home-living' },
-  'sport-bien-etre': { fr: 'sport-bien-etre', es: 'deporte-bienestar', uk: 'sport-wellness' },
-  'jeux-jouets': { fr: 'jeux-jouets', es: 'juguetes-juegos', uk: 'toys-games' },
-  'art-design': { fr: 'art-design', es: 'arte-diseno', uk: 'art-design' },
-  loisirs: { fr: 'loisirs-divertissement', es: 'ocio-entretenimiento', uk: 'hobbies-leisure' },
-  puericulture: { fr: 'bebe-puericulture', es: 'bebe-puericultura', uk: 'baby-nursery' },
+  ordinateur: { fr: 'ordinateurs', es: 'ordenadores', uk: 'computers' },
+  'instruments-musique': { fr: 'instruments-de-musique', es: 'instrumentos-musicales', uk: 'musical-instruments' },
+  son: { fr: 'son', es: 'sonido', uk: 'audio' },
+  image: { fr: 'image', es: 'imagen', uk: 'tv-projectors' },
+  drone: { fr: 'drones', es: 'drones', uk: 'drones' },
+  'imprimante-3d': { fr: 'imprimantes-3d', es: 'impresoras-3d', uk: '3d-printers' },
 };
 
 /**
- * Anciens slugs devenus obsolètes (catégorie « Gaming, Casino & Paris »
- * remplacée par « Jeux & Jouets », 28/10/2026). Ils répondent par une
- * redirection 301 vers la nouvelle catégorie.
+ * Catégories retirées au recentrage de décembre 2026 (Tendpick ne garde que ce que Jerome aime : ordinateur,
+ * instruments de musique, son, image, drone, imprimante 3D). Leurs anciennes URL (slug de base ou slug traduit,
+ * quel que soit le marché) répondent par une redirection 301 vers /produits au lieu d'une erreur 404.
  */
-const LEGACY_SLUGS: Record<string, string> = {
-  gaming: 'jeux-jouets',
-  'gaming-casino-paris': 'jeux-jouets',
-  'gaming-casino-apuestas': 'jeux-jouets',
-  'gaming-casino-betting': 'jeux-jouets',
-};
+const RETIRED_CATEGORY_SLUGS = new Set([
+  'tech', 'tech-gadgets', 'tecnologia',
+  'mode-beaute', 'moda-belleza', 'fashion-beauty',
+  'maison-deco', 'hogar-decoracion', 'home-living',
+  'sport-bien-etre', 'deporte-bienestar', 'sport-wellness',
+  'jeux-jouets', 'juguetes-juegos', 'toys-games',
+  'art-design', 'arte-diseno',
+  'loisirs', 'loisirs-divertissement', 'ocio-entretenimiento', 'hobbies-leisure',
+  'puericulture', 'bebe-puericulture', 'bebe-puericultura', 'baby-nursery',
+  'gaming', 'gaming-casino-paris', 'gaming-casino-apuestas', 'gaming-casino-betting',
+  'best-of-amazon',
+]);
+
+/** Vrai si l'URL de catégorie est celle d'une catégorie retirée (à rediriger vers /produits). */
+export function isRetiredCategorySlug(urlSlug: string): boolean {
+  return RETIRED_CATEGORY_SLUGS.has(urlSlug);
+}
 
 const MARKETS: Market[] = ['fr', 'es', 'uk'];
 
@@ -56,7 +65,6 @@ export function categoryPath(baseSlug: string, market: Market): string {
  * Si rien ne correspond, renvoie le slug tel quel (catégorie hors table).
  */
 export function baseCategorySlug(urlSlug: string): string {
-  if (LEGACY_SLUGS[urlSlug]) return LEGACY_SLUGS[urlSlug];
   for (const [base, byMarket] of Object.entries(LOCALIZED)) {
     if (base === urlSlug || MARKETS.some((m) => byMarket[m] === urlSlug)) return base;
   }

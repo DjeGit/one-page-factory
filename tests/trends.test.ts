@@ -19,7 +19,7 @@ describe('lib/trends', () => {
   });
   it('export puis import conservent les décisions', () => {
     const row = {
-      id: '1', aliexpress_id: '1005010644996006', week: '2026-10-26', category_slug: 'tech', name: 'Shokz; "OpenRun"',
+      id: '1', aliexpress_id: '1005010644996006', week: '2026-10-26', category_slug: 'ordinateur', name: 'Shokz; "OpenRun"',
       product_type: null, image_url: null, price_fr: 125.45, price_es: 142.52, price_uk: 152.06,
       commission_fr: 0.07, commission_uk: 0.07, rating: 4.8, reviews: 543, sales: 5000, seller: null,
       free_shipping_fr: null, free_shipping_es: null, free_shipping_uk: null,
@@ -28,7 +28,7 @@ describe('lib/trends', () => {
     } as TrendCandidate;
     const { rows, errors } = parseTrendCsv(toTrendCsv([row]));
     expect(errors).toEqual([]);
-    expect(rows[0]).toMatchObject({ aliexpress_id: '1005010644996006', category_slug: 'tech', name: 'Shokz; "OpenRun"', price_fr: 125.45, commission_fr: 0.07, decision: 'yes' });
+    expect(rows[0]).toMatchObject({ aliexpress_id: '1005010644996006', category_slug: 'ordinateur', name: 'Shokz; "OpenRun"', price_fr: 125.45, commission_fr: 0.07, decision: 'yes' });
   });
   it('ignore les lignes sans lien valide', () => {
     const { rows, errors } = parseTrendCsv('Produit;Catégorie;Lien produit FR/ES\nA;Tech;pas un lien');
@@ -49,10 +49,10 @@ describe('lib/trends', () => {
   });
   it('categoryStats : une carte par catégorie, icône de la base sinon icône de secours', () => {
     const mk = (slug: string, decision: 'pending' | 'yes' | 'no', status = 'candidate') => ({ category_slug: slug, decision, status }) as TrendCandidate;
-    const cards = categoryStats([mk('tech', 'pending'), mk('tech', 'yes', 'live'), mk('tech', 'no'), mk('loisirs', 'yes')], { tech: '🖥️' });
-    expect(cards).toHaveLength(8);
-    expect(cards.find((c) => c.slug === 'tech')).toMatchObject({ icon: '🖥️', total: 2, pending: 1, yes: 1, live: 1 });
-    expect(cards.find((c) => c.slug === 'loisirs')).toMatchObject({ icon: '🎯', total: 1, yes: 1 });
-    expect(cards.find((c) => c.slug === 'puericulture')).toMatchObject({ icon: '🍼', total: 0 });
+    const cards = categoryStats([mk('ordinateur', 'pending'), mk('ordinateur', 'yes', 'live'), mk('ordinateur', 'no'), mk('son', 'yes')], { ordinateur: '🖥️' });
+    expect(cards).toHaveLength(6);
+    expect(cards.find((c) => c.slug === 'ordinateur')).toMatchObject({ icon: '🖥️', total: 2, pending: 1, yes: 1, live: 1 });
+    expect(cards.find((c) => c.slug === 'son')).toMatchObject({ icon: '🎧', total: 1, yes: 1 });
+    expect(cards.find((c) => c.slug === 'drone')).toMatchObject({ icon: '🚁', total: 0 });
   });
 });

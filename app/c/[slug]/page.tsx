@@ -8,7 +8,7 @@ import AffiliateDisclosureBanner from '@/components/landing/AffiliateDisclosureB
 import SiteFooter from '@/components/layout/SiteFooter';
 import ProductCard from '@/components/site/ProductCard';
 import { SITE_COPY } from '@/lib/site-copy';
-import { baseCategorySlug, categoryAlternates, categoryPath, localizedCategorySlug } from '@/lib/category-slugs';
+import { baseCategorySlug, categoryAlternates, categoryPath, isRetiredCategorySlug, localizedCategorySlug } from '@/lib/category-slugs';
 import { getRequestMarket, marketUrl } from '@/lib/site-url';
 import { serializeJsonLd } from '@/lib/json-ld';
 import { requestCache } from '@/lib/site-request-cache';
@@ -53,6 +53,7 @@ async function marketsWithProducts(categoryId: string): Promise<Market[]> {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  if (isRetiredCategorySlug(params.slug)) return {};
   const category = await loadCategory(params.slug);
   if (!category) return {};
   const market = getRequestMarket(headers());
@@ -77,6 +78,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function CategoryPage({ params }: Props) {
+  // Catégorie retirée au recentrage : redirection définitive plutôt qu'une 404.
+  if (isRetiredCategorySlug(params.slug)) permanentRedirect('/produits');
   const category = await loadCategory(params.slug);
   if (!category) notFound();
 
