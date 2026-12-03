@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Flux automatique du OUI (page Tendance de la semaine). À lancer toutes les 10 minutes sur le serveur
+// Flux automatique du OUI (page Sélection). À lancer toutes les 10 minutes sur le serveur
 // (voir `pipeline-cron.sh trend-worker` : verrou flock, délai maximal, journal horodaté) :
 //   */10 * * * * /var/www/one-page-factory/pipeline-cron.sh trend-worker >> /var/log/opf-trend-worker.log 2>&1
 // Essais à la main :
@@ -106,7 +106,7 @@ async function retryOrFail(c, d, reason, extra = {}) {
 
 async function fail(c, d, reason, { products = [], warnings = [], product_ids } = {}) {
   reason = redact(reason);
-  d.log(`  ✗ ÉCHEC : ${reason}\n    Rien n'est publié. Une fois la cause réglée, remets le produit sur OUI dans la page Tendance.`);
+  d.log(`  ✗ ÉCHEC : ${reason}\n    Rien n'est publié. Une fois la cause réglée, remets le produit sur OUI dans la page Sélection.`);
   const patch = { status: 'error', error: reason, updated_at: d.now().toISOString() };
   if (product_ids) patch.product_ids = product_ids;
   if (!(await leaveInProgress(c, d, patch, 'enregistrement de l’échec'))) return { outcome: 'skipped', reason };
@@ -313,7 +313,7 @@ export async function prepareCandidate(c, d, opts = {}) {
   if (Object.values(videos).includes('off')) warnings.push('Vidéo : recherche automatique inactive (YOUTUBE_API_KEY absente). Colle le lien YouTube dans la fiche si tu en veux une.');
   const shipping = Object.fromEntries(all.map((p) => [p.market, shippingState(c[`free_shipping_${p.market}`], p.free_shipping)]));
   const toCheck = all.filter((p) => shipping[p.market] === 'unknown').map((p) => p.market.toUpperCase());
-  if (toCheck.length) warnings.push(`Livraison gratuite non relevée (${toCheck.join(', ')}) : regarde la page de l’offre (lien dans la page Tendance, ou « shipping.mjs list »), puis coche « Livraison gratuite » dans la fiche si elle est offerte.`);
+  if (toCheck.length) warnings.push(`Livraison gratuite non relevée (${toCheck.join(', ')}) : regarde la page de l’offre (lien dans la page Sélection, ou « shipping.mjs list »), puis coche « Livraison gratuite » dans la fiche si elle est offerte.`);
 
   // 6. Contrôle final des fiches (celles qui ne sont pas encore en ligne), puis « prêt »
   const fresh = must(await d.sb.from('products').select('id, slug, market, active, affiliate_url, image_url, images, price, price_checked_at').in('id', productIds), 'relecture des fiches') || [];
@@ -345,7 +345,7 @@ async function publishOne(c, d) {
   const rowFor = (p) => ({ market: p.market, name: p.name, slug: p.slug, price: p.price, currency: p.price_currency, commission_rate: p.commission_rate });
   const setCandidate = async (patch, what) => must(await d.sb.from('trend_candidates').update({ ...patch, updated_at: d.now().toISOString() }).eq('id', c.id).eq('status', 'ready').select('id'), what) || [];
   const block = async (reason) => {
-    d.log(`  ✗ Mise en ligne bloquée : ${reason}\n    Rien n'est publié. Remets le produit sur OUI dans la page Tendance une fois la cause réglée.`);
+    d.log(`  ✗ Mise en ligne bloquée : ${reason}\n    Rien n'est publié. Remets le produit sur OUI dans la page Sélection une fois la cause réglée.`);
     if (!(await setCandidate({ status: 'error', error: redact(reason) }, 'blocage')).length) return null;
     await safeMail(d, { kind: 'problem', candidate: c, error: redact(reason), products: prods.map(rowFor) });
     return { id: c.id, outcome: 'blocked' };

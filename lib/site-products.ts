@@ -36,7 +36,15 @@ async function fetchMarketCatalog(market: Market): Promise<Product[]> {
     .order('updated_at', { ascending: false })
     .limit(1000);
   if (error) throw new Error(`products: ${error.message}`);
-  return (data as Product[]) || [];
+  return vedettesFirst((data as Product[]) || []);
+}
+
+/**
+ * Les produits vedettes (un par catégorie) passent en tête ; le reste garde son ordre
+ * (du plus récent au plus ancien). Tri stable : deux vedettes gardent leur ordre relatif.
+ */
+export function vedettesFirst<T extends { is_vedette?: boolean | null }>(products: T[]): T[] {
+  return [...products.filter((p) => p.is_vedette), ...products.filter((p) => !p.is_vedette)];
 }
 
 /** Minuscules, sans accents ni ponctuation : « Écouteurs » == « ecouteurs ». */

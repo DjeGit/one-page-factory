@@ -63,6 +63,8 @@ interface SiteCopy {
     priceAtMerchant: string;
     freeShipping: string;
     seeArrow: string;
+    /** Pastille du produit vedette de sa catégorie. */
+    vedette: string;
   };
   home: {
     momentSelection: string;
@@ -196,7 +198,7 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       itemCount: (n) => `${n} article${plural(n)}`,
     },
     footer: {
-      tagline: 'Le comparateur des produits tendance, tous marchés.',
+      tagline: 'Six catégories tech, un coup de cœur par catégorie.',
       categoriesLabel: 'Catégories',
       allCatalog: 'Tout le catalogue',
       help: 'Aide',
@@ -217,10 +219,10 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
     hero: {
       slides: [
         {
-          headlineLine1: 'Les produits tendance,',
-          headlineLine2: 'triés et expliqués',
+          headlineLine1: 'Le meilleur de la tech,',
+          headlineLine2: 'choisi pour vous',
           subtitle:
-            "Notre veille identifie en continu ce qui émerge sur Amazon, Rakuten et AliExpress. Chaque fiche résume l'essentiel pour décider vite.",
+            "Ordinateurs, instruments de musique, son, image, drones et impression 3D : on choisit les produits, on les présente et on vous explique pourquoi. Chaque fiche résume l'essentiel pour décider vite.",
         },
         {
           headlineLine1: 'Une sélection pensée,',
@@ -229,10 +231,10 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
             "Chaque produit référencé passe par une grille de critères avant d'apparaître ici. On privilégie la pertinence à la quantité.",
         },
         {
-          headlineLine1: 'Les produits qui font parler',
-          headlineLine2: 'sur les réseaux',
+          headlineLine1: 'Un coup de cœur',
+          headlineLine2: 'par catégorie',
           subtitle:
-            'On suit les tendances qui émergent sur les réseaux sociaux et on vous présente les produits concernés, avec une fiche complète pour juger par vous-même.',
+            'Dans chaque catégorie, un produit est mis en avant : celui qui offre le meilleur rapport entre ce qu’il propose et son prix. Nous expliquons pourquoi nous l’avons choisi.',
         },
         {
           headlineLine1: 'Une sélection vérifiée,',
@@ -246,9 +248,10 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       priceAtMerchant: 'Prix chez le marchand',
       freeShipping: 'Livraison gratuite',
       seeArrow: 'Voir →',
+      vedette: 'Notre coup de cœur',
     },
     home: {
-      momentSelection: 'Sélection du moment',
+      momentSelection: 'Nos coups de cœur',
       seeAllProducts: 'Voir tous les produits →',
       blogTeaserTitle: 'Visiter notre blog',
       exploreCategoryDesc: 'Nos articles dans cette catégorie',
@@ -259,14 +262,14 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       seeAllBlog: 'Voir tous les articles →',
       howItWorks: 'Comment ça marche',
       steps: [
-        { emoji: '🔍', title: 'On analyse', desc: 'Chaque semaine, nous passons en revue les meilleures ventes en ligne pour trouver les produits les plus populaires et les mieux notés.' },
+        { emoji: '🔍', title: 'On analyse', desc: 'Dans six catégories, nous comparons des produits très bien notés et repérons ceux dont le prix est le plus intéressant.' },
         { emoji: '✍️', title: 'On rédige', desc: "Pour chaque produit, nous créons une fiche complète : avantages clés, FAQ, avis clients et conseils d'achat pour vous aider à décider." },
         { emoji: '🛒', title: 'Vous achetez', desc: 'Un clic sur le bouton vous emmène directement chez le marchand, en toute sécurité, sur la page du marchand.' },
       ],
       intro: {
         title: "Acheter en ligne en confiance",
         paragraphs: [
-          "Tendpick est un site éditorial qui rassemble les produits tendance du moment, issus de sources publiées, dans des fiches claires : points forts, limites et profil de l'acheteur à qui le produit convient. Nous ne testons pas les produits nous-mêmes : nos fiches sont rédigées avec l'aide de l'IA, puis relues.",
+          "Tendpick est un site éditorial qui sélectionne des produits tech dans six catégories (ordinateur, instruments de musique, son, image, drone, imprimante 3D), issus de sources publiées, dans des fiches claires : points forts, limites et profil de l'acheteur à qui le produit convient. Nous ne testons pas les produits nous-mêmes : nos fiches sont rédigées avec l'aide de l'IA, puis relues.",
           "Avant d'acheter, lisez notre guide d'achat pour repérer les offres douteuses et les pièges courants, ou parcourez le blog pour des conseils par thème. Certains liens sont affiliés : si vous achetez via l'un d'eux, nous touchons une commission, sans supplément de prix pour vous.",
         ],
         guideCta: "Lire le guide d'achat",
@@ -371,8 +374,8 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       },
     },
     global: {
-      siteTitleDefault: "Tendpick — Produits tendance, guides d'achat et sélections",
-      siteDescription: "Sélection de produits tendance issue de sources publiées, fiches détaillées et guides d'achat pour acheter en ligne en toute confiance.",
+      siteTitleDefault: "Tendpick — Notre sélection tech : ordinateur, son, image, drone, impression 3D",
+      siteDescription: "Un coup de cœur par catégorie (ordinateur, instruments, son, image, drone, imprimante 3D), issu de sources publiées, fiches détaillées et guides d'achat pour acheter en ligne en toute confiance.",
     },
   },
 
@@ -392,7 +395,7 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       itemCount: (n) => `${n} artículo${plural(n)}`,
     },
     footer: {
-      tagline: 'El comparador de los productos de moda, todos los mercados.',
+      tagline: 'Seis categorías tech, una favorita por categoría.',
       categoriesLabel: 'Categorías',
       allCatalog: 'Todo el catálogo',
       help: 'Ayuda',
@@ -413,10 +416,10 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
     hero: {
       slides: [
         {
-          headlineLine1: 'Los productos de moda,',
-          headlineLine2: 'seleccionados y explicados',
+          headlineLine1: 'Lo mejor de la tecnología,',
+          headlineLine2: 'elegido para ti',
           subtitle:
-            'Nuestra vigilancia identifica continuamente lo que surge en Amazon, Rakuten y AliExpress. Cada ficha resume lo esencial para decidir rápido.',
+            'Ordenadores, instrumentos musicales, sonido, imagen, drones e impresión 3D: elegimos los productos, los presentamos y te explicamos por qué. Cada ficha resume lo esencial para decidir rápido.',
         },
         {
           headlineLine1: 'Una selección pensada,',
@@ -425,10 +428,10 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
             'Cada producto referenciado pasa por una serie de criterios antes de aparecer aquí. Priorizamos la relevancia sobre la cantidad.',
         },
         {
-          headlineLine1: 'Los productos de los que se habla',
-          headlineLine2: 'en redes sociales',
+          headlineLine1: 'Una favorita',
+          headlineLine2: 'por categoría',
           subtitle:
-            'Seguimos las tendencias que surgen en redes sociales y te presentamos los productos relacionados, con una ficha completa para que juzgues por ti mismo.',
+            'En cada categoría destacamos un producto: el que ofrece la mejor relación entre lo que ofrece y su precio. Te explicamos por qué lo hemos elegido.',
         },
         {
           headlineLine1: 'Una selección verificada,',
@@ -442,9 +445,10 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       priceAtMerchant: 'Precio en la tienda',
       freeShipping: 'Envío gratis',
       seeArrow: 'Ver →',
+      vedette: 'Nuestra favorita',
     },
     home: {
-      momentSelection: 'Selección del momento',
+      momentSelection: 'Nuestras favoritas',
       seeAllProducts: 'Ver todos los productos →',
       blogTeaserTitle: 'Visita nuestro blog',
       exploreCategoryDesc: 'Nuestros artículos en esta categoría',
@@ -455,14 +459,14 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       seeAllBlog: 'Ver todos los artículos →',
       howItWorks: 'Cómo funciona',
       steps: [
-        { emoji: '🔍', title: 'Analizamos', desc: 'Cada semana revisamos los más vendidos online para encontrar los productos más populares y mejor valorados.' },
+        { emoji: '🔍', title: 'Analizamos', desc: 'En seis categorías comparamos productos muy bien valorados y detectamos los de precio más interesante.' },
         { emoji: '✍️', title: 'Redactamos', desc: 'Para cada producto creamos una ficha completa: ventajas clave, preguntas frecuentes, opiniones de clientes y consejos de compra para ayudarte a decidir.' },
         { emoji: '🛒', title: 'Tú compras', desc: 'Un clic en el botón te lleva directamente a la tienda, de forma segura, a la página de la tienda.' },
       ],
       intro: {
         title: 'Comprar online con confianza',
         paragraphs: [
-          'Tendpick es un sitio editorial que reúne los productos de moda del momento, procedentes de fuentes publicadas, en fichas claras: puntos fuertes, limitaciones y a qué tipo de comprador le conviene cada producto. No probamos los productos nosotros mismos: nuestras fichas se redactan con ayuda de la IA y después se revisan.',
+          'Tendpick es un sitio editorial que selecciona productos tech en seis categorías (ordenador, instrumentos musicales, sonido, imagen, dron, impresora 3D), procedentes de fuentes publicadas, en fichas claras: puntos fuertes, limitaciones y a qué tipo de comprador le conviene cada producto. No probamos los productos nosotros mismos: nuestras fichas se redactan con ayuda de la IA y después se revisan.',
           'Antes de comprar, lee nuestra guía de compra para detectar ofertas dudosas y trampas habituales, o explora el blog para ver consejos por temas. Algunos enlaces son de afiliados: si compras a través de uno de ellos, recibimos una comisión, sin coste adicional para ti.',
         ],
         guideCta: 'Leer la guía de compra',
@@ -567,8 +571,8 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       },
     },
     global: {
-      siteTitleDefault: 'Tendpick — Productos de moda, guías de compra y selecciones',
-      siteDescription: 'Selección de productos de moda a partir de fuentes publicadas, fichas detalladas y guías de compra para comprar online con confianza.',
+      siteTitleDefault: 'Tendpick — Nuestra selección tech: ordenador, sonido, imagen, dron, impresión 3D',
+      siteDescription: 'Una favorita por categoría (ordenador, instrumentos, sonido, imagen, dron, impresora 3D), a partir de fuentes publicadas, fichas detalladas y guías de compra para comprar online con confianza.',
     },
   },
 
@@ -588,7 +592,7 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       itemCount: (n) => `${n} item${plural(n)}`,
     },
     footer: {
-      tagline: 'The trending products comparison site, every market.',
+      tagline: 'Six tech categories, one top pick in each.',
       categoriesLabel: 'Categories',
       allCatalog: 'Full catalogue',
       help: 'Help',
@@ -609,10 +613,10 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
     hero: {
       slides: [
         {
-          headlineLine1: 'Trending products,',
-          headlineLine2: 'picked and explained',
+          headlineLine1: 'The best of tech,',
+          headlineLine2: 'picked for you',
           subtitle:
-            "Our tracking continuously identifies what's emerging on Amazon, Rakuten and AliExpress. Each listing sums up what matters so you can decide fast.",
+            'Computers, musical instruments, audio, imaging, drones and 3D printing: we choose the products, present them and explain why. Each listing sums up what matters so you can decide fast.',
         },
         {
           headlineLine1: "A selection that's considered,",
@@ -621,10 +625,10 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
             "Every product listed here goes through a set of criteria before it's added. We prioritise relevance over quantity.",
         },
         {
-          headlineLine1: "The products everyone's talking about",
-          headlineLine2: 'on social media',
+          headlineLine1: 'One top pick',
+          headlineLine2: 'in every category',
           subtitle:
-            'We track trends emerging on social media and show you the products behind them, with a full listing so you can judge for yourself.',
+            'In each category we feature one product: the one offering the best balance between what it delivers and its price. We explain why we chose it.',
         },
         {
           headlineLine1: 'A verified selection,',
@@ -638,9 +642,10 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       priceAtMerchant: 'Price at merchant',
       freeShipping: 'Free delivery',
       seeArrow: 'View →',
+      vedette: 'Our top pick',
     },
     home: {
-      momentSelection: 'Picked right now',
+      momentSelection: 'Our top picks',
       seeAllProducts: 'See all products →',
       blogTeaserTitle: 'Visit our blog',
       exploreCategoryDesc: 'Our articles in this category',
@@ -651,14 +656,14 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       seeAllBlog: 'See all articles →',
       howItWorks: 'How it works',
       steps: [
-        { emoji: '🔍', title: 'We research', desc: "Every week we review the best-selling products online to find what's most popular and best rated." },
+        { emoji: '🔍', title: 'We research', desc: 'In six categories we compare highly rated products and spot the ones with the most attractive price.' },
         { emoji: '✍️', title: 'We write it up', desc: 'For every product we build a full listing: key benefits, FAQ, customer reviews and buying advice to help you decide.' },
         { emoji: '🛒', title: 'You buy', desc: 'One click takes you straight to the retailer page, safely.' },
       ],
       intro: {
         title: 'Shop online with confidence',
         paragraphs: [
-          "Tendpick is an editorial site that gathers today's trending products, drawn from published sources, into clear listings: strengths, limitations and the kind of buyer each product suits. We do not test products ourselves: our listings are written with the help of AI and then reviewed.",
+          "Tendpick is an editorial site that selects tech products in six categories (computers, musical instruments, audio, imaging, drones, 3D printers), drawn from published sources, into clear listings: strengths, limitations and the kind of buyer each product suits. We do not test products ourselves: our listings are written with the help of AI and then reviewed.",
           'Before you buy, read our buying guide to spot dubious offers and common traps, or browse the blog for advice by topic. Some links are affiliate links: if you buy through one, we earn a commission at no extra cost to you.',
         ],
         guideCta: 'Read the buying guide',
@@ -763,8 +768,8 @@ export const SITE_COPY: Record<Market, SiteCopy> = {
       },
     },
     global: {
-      siteTitleDefault: 'Tendpick — Trending products, buying guides and picks',
-      siteDescription: 'A selection of trending products drawn from published sources, with detailed listings and buying guides to help you shop online with confidence.',
+      siteTitleDefault: 'Tendpick — Our tech picks: computers, audio, imaging, drones, 3D printing',
+      siteDescription: 'One top pick per category (computers, instruments, audio, imaging, drones, 3D printers) drawn from published sources, with detailed listings and buying guides to help you shop online with confidence.',
     },
   },
 };

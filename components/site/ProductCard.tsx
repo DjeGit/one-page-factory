@@ -42,6 +42,11 @@ export default function ProductCard({ product: p, market, variant = 'tile', show
   ) : (
     <span className="text-site-text-secondary text-xs">{t.common.priceAtMerchant}</span>
   );
+  const vedetteBadge = p.is_vedette ? (
+    <span className="self-start bg-site-cta text-white rounded-full px-2 py-0.5 text-xs font-semibold">
+      ★ {t.common.vedette}
+    </span>
+  ) : null;
   const badge = p.free_shipping ? (
     <span className="self-start">
       <FreeShippingBadge size="small" label={t.common.freeShipping} />
@@ -62,6 +67,7 @@ export default function ProductCard({ product: p, market, variant = 'tile', show
             className="object-cover group-hover:scale-105 transition-transform duration-300"
           />
         </div>
+        {vedetteBadge}
         {sourceMeta && <span className="text-xs text-site-text-secondary">{sourceMeta.label}</span>}
         <p className="text-[15px] font-semibold text-site-text line-clamp-2 leading-snug">{title}</p>
         {priceLine}
@@ -82,7 +88,11 @@ export default function ProductCard({ product: p, market, variant = 'tile', show
           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
           className="object-cover group-hover:scale-105 transition-transform duration-300"
         />
-        {sourceMeta && (
+        {p.is_vedette ? (
+          <span className="absolute top-2 left-2 bg-site-cta text-white rounded-full px-2 py-0.5 text-xs font-semibold">
+            ★ {t.common.vedette}
+          </span>
+        ) : sourceMeta && (
           <span className="absolute top-2 left-2 bg-white/95 border border-site-border rounded-full px-2 py-0.5 text-xs font-medium text-site-text-secondary flex items-center gap-1">
             <span aria-hidden="true">{sourceMeta.icon}</span>
             {sourceMeta.label}

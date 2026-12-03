@@ -57,7 +57,7 @@ export default async function HomePage({ searchParams }: Props) {
     getLatestPublishedBlogPosts(market, 3).catch(() => []),
     getBlogCategoriesCached().catch(() => []),
   ]);
-  // Catalogue en cache 60 s (lib/site-products.ts), du plus récent au plus ancien : les 6 premiers.
+  // Catalogue en cache 60 s (lib/site-products.ts) : produits vedettes d'abord (un par catégorie), puis du plus récent au plus ancien ; les 6 premiers.
   const featured = catalog.slice(0, 6);
 
   return (

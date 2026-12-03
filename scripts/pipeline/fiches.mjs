@@ -38,6 +38,13 @@ export function buildProductRow({ candidate, offer, text, today, categoryId, slu
   const market = offer.market;
   const lang = LANG_OF_MARKET[market];
   const d = offer.detail;
+  // Sélection de décembre 2026 : vedette de la catégorie, référence Amazon et taux Amazon. Ajoutés seulement s'ils existent,
+  // pour que le flux reste utilisable tant que la migration 20261203000002 n'est pas passée.
+  const selection = {
+    ...(candidate.is_vedette ? { is_vedette: true } : {}),
+    ...(candidate.asin ? { amazon_asin: candidate.asin } : {}),
+    ...(candidate.commission_amazon != null ? { amazon_commission_rate: candidate.commission_amazon } : {}),
+  };
   return {
     name: text.name,
     slug,
@@ -66,5 +73,6 @@ export function buildProductRow({ candidate, offer, text, today, categoryId, slu
     video_url: null,
     category_id: categoryId,
     aliexpress_id: offer.itemId,
+    ...selection,
   };
 }

@@ -242,6 +242,18 @@ describe('fiches', () => {
     const uk = buildProductRow({ candidate: cand(), offer: { market: 'uk', itemId: 'x', detail: detail('uk') }, text, today: '2026-11-02', categoryId: null, slug: 's' });
     expect(uk.free_shipping).toBe(false);
   });
+  it('buildProductRow : vedette, ASIN et taux Amazon repris de la sélection, absents sinon', () => {
+    const text = validateFicheText(goodRaw('fr'), 'fr').text;
+    const offer = { market: 'fr', itemId: '1005010428515910', detail: detail('fr') };
+    const plain = buildProductRow({ candidate: cand(), offer, text, today: '2026-12-03', categoryId: 'c', slug: 's' });
+    expect(plain).not.toHaveProperty('is_vedette');
+    expect(plain).not.toHaveProperty('amazon_asin');
+    expect(plain).not.toHaveProperty('amazon_commission_rate');
+    const sel = buildProductRow({ candidate: { ...cand(), is_vedette: true, asin: 'B0HMR1LK7M', commission_amazon: 0.03 }, offer, text, today: '2026-12-03', categoryId: 'c', slug: 's' });
+    expect(sel).toMatchObject({ is_vedette: true, amazon_asin: 'B0HMR1LK7M', amazon_commission_rate: 0.03 });
+    const notVedette = buildProductRow({ candidate: { ...cand(), is_vedette: false, asin: 'B0X', commission_amazon: 0.03 }, offer, text, today: '2026-12-03', categoryId: 'c', slug: 's' });
+    expect(notVedette).not.toHaveProperty('is_vedette');
+  });
 });
 
 describe('notify', () => {
@@ -250,7 +262,7 @@ describe('notify', () => {
     const ready = renderEmail({ kind: 'ready', candidate: { name: 'Prod', aliexpress_id: '1' }, products, photos: 3, publishAt: new Date('2026-11-03T10:00:00Z') });
     expect(ready.subject).toBe('[Tendpick] Fiche prête : Prod');
     expect(ready.html).toContain('A &lt;b&gt;');
-    expect(ready.html).toContain('NON dans la page Tendance');
+    expect(ready.html).toContain('NON dans la page Sélection');
     expect(renderEmail({ kind: 'ready', candidate: { name: 'P', aliexpress_id: '1' }, products, holdReason: 'jouet : vérifier CE' }).html).toContain('jouet : vérifier CE');
     expect(renderEmail({ kind: 'problem', candidate: { name: 'P', aliexpress_id: '1' }, error: 'boom' }).html).toContain('boom');
     expect(renderEmail({ kind: 'live', candidate: { name: 'P', aliexpress_id: '1' }, products }).subject).toContain('En ligne');

@@ -13,9 +13,12 @@ export const TREND_CATEGORIES: { slug: string; label: string }[] = [
 
 export type TrendDecision = 'pending' | 'yes' | 'no';
 
+export type AeMatch = 'identique' | 'equivalent' | 'absent';
+
 export interface TrendCandidate {
   id: string;
-  aliexpress_id: string;
+  /** Null = produit « Amazon seulement » (aucune annonce AliExpress) : le flux automatique ne le traite pas. */
+  aliexpress_id: string | null;
   week: string;
   category_slug: string;
   name: string;
@@ -40,7 +43,23 @@ export interface TrendCandidate {
   decided_at: string | null;
   status: string;
   error: string | null;
+  // Sélection de décembre 2026 (colonnes absentes des anciennes lignes : null / valeurs par défaut).
+  source?: string | null;
+  amazon_name?: string | null;
+  asin?: string | null;
+  amazon_price?: number | null;
+  amazon_rating?: number | null;
+  amazon_reviews?: number | null;
+  commission_amazon?: number | null;
+  ae_match?: AeMatch | null;
+  ae_title?: string | null;
+  price_gap?: number | null;
+  is_vedette?: boolean | null;
+  why?: string | null;
 }
+
+/** Produit sans annonce AliExpress exploitable : il ne peut pas passer par le flux automatique (qui ne gère qu'AliExpress). */
+export const isAmazonOnly = (c: Pick<TrendCandidate, 'aliexpress_id'>): boolean => !c.aliexpress_id;
 
 /** Lundi (UTC) de la semaine d'une date, au format AAAA-MM-JJ. */
 export function mondayOf(d: Date): string {
@@ -266,10 +285,12 @@ export interface TrendViews {
  */
 export function refusedList(candidates: TrendCandidate[], archive: TrendCandidate[]): TrendCandidate[] {
   const out = candidates.filter((c) => c.decision === 'no');
-  const seen = new Set(out.map((c) => c.aliexpress_id));
+  // Clé d'unicité : l'identifiant AliExpress, sinon la référence Amazon (produit « Amazon seulement »), sinon la ligne elle-même.
+  const key = (c: TrendCandidate) => c.aliexpress_id ?? (c.asin ? `asin:${c.asin}` : `id:${c.id}`);
+  const seen = new Set(out.map(key));
   for (const a of archive) {
-    if (seen.has(a.aliexpress_id)) continue;
-    seen.add(a.aliexpress_id);
+    if (seen.has(key(a))) continue;
+    seen.add(key(a));
     out.push(a);
   }
   return out;

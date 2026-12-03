@@ -51,6 +51,8 @@ export interface Product {
   price_currency?: 'EUR' | 'GBP' | null;
   price_checked_at?: string | null; // date (ISO) du relevé du prix
   free_shipping?: boolean | null;
+  // Produit vedette de sa catégorie (le plus gros écart de prix de la sélection) : mis en avant sur le site.
+  is_vedette?: boolean | null;
   affiliate_url: string;
   redirect_code: string;
   image_url: string | null;

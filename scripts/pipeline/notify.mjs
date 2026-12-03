@@ -14,7 +14,7 @@ function page(title, body) {
   return `<!DOCTYPE html><html lang="fr"><body style="margin:0;padding:24px;background:#f3f4f6;font-family:Segoe UI,Arial,sans-serif;color:#111827">
 <div style="max-width:620px;margin:0 auto;background:#fff;border-radius:12px;padding:24px">
 <h1 style="font-size:18px;margin:0 0 16px">${esc(title)}</h1>${body}
-<p style="margin-top:24px;font-size:12px;color:#6b7280">Flux automatique Tendpick · <a href="${ADMIN_TRENDS}">page Tendance</a> · <a href="${ADMIN_PRODUCTS}">produits</a></p></div></body></html>`;
+<p style="margin-top:24px;font-size:12px;color:#6b7280">Flux automatique Tendpick · <a href="${ADMIN_TRENDS}">page Sélection</a> · <a href="${ADMIN_PRODUCTS}">produits</a></p></div></body></html>`;
 }
 
 function table(products) {
@@ -37,7 +37,7 @@ export function renderEmail(d) {
     const body = `<p>Le produit <b>${esc(name)}</b> (AliExpress ${esc(d.candidate.aliexpress_id)}) n'a pas pu être traité automatiquement.</p>
 <p style="background:#fef2f2;padding:10px;border-radius:8px"><b>Raison :</b> ${esc(d.error)}</p>${list(d.warnings)}
 ${d.products?.length ? `<p>Fiches déjà créées (en brouillon) :</p>${table(d.products)}` : ''}
-<p>Rien n'est publié. Une fois la cause réglée, remets le produit sur OUI dans la page Tendance pour relancer.</p>`;
+<p>Rien n'est publié. Une fois la cause réglée, remets le produit sur OUI dans la page Sélection pour relancer.</p>`;
     return { subject: `[Tendpick] À traiter : ${name}`, html: page('Produit à traiter', body) };
   }
   if (d.kind === 'live') {
@@ -45,7 +45,7 @@ ${d.products?.length ? `<p>Fiches déjà créées (en brouillon) :</p>${table(d.
     return { subject: `[Tendpick] En ligne : ${name}`, html: page('Fiche mise en ligne', body) };
   }
   const summary = d.summary?.length ? `<p style="margin:12px 0 4px"><b>Résumé</b></p>${list(d.summary)}` : '';
-  const hold = d.holdReason ? `<p style="background:#fffbeb;padding:10px;border-radius:8px"><b>Mise en ligne non automatique :</b> ${esc(d.holdReason)}. Active la fiche toi-même dans l'admin après vérification.</p>` : `<p>Mise en ligne automatique : <b>${esc(when(d.publishAt))}</b>. Pour annuler, remets le produit sur NON dans la page Tendance avant cette heure.</p>`;
+  const hold = d.holdReason ? `<p style="background:#fffbeb;padding:10px;border-radius:8px"><b>Mise en ligne non automatique :</b> ${esc(d.holdReason)}. Active la fiche toi-même dans l'admin après vérification.</p>` : `<p>Mise en ligne automatique : <b>${esc(when(d.publishAt))}</b>. Pour annuler, remets le produit sur NON dans la page Sélection avant cette heure.</p>`;
   const skipped = d.skipped?.length ? `<p>Marchés non créés :</p>${list(d.skipped.map((s) => `${s.market.toUpperCase()} : ${s.reasons.join(' ; ')}`))}` : '';
   const body = `<p>La fiche <b>${esc(name)}</b> est prête (liens affiliés vérifiés, ${d.photos ?? 0} photos, textes rédigés).</p>${table(d.products)}${summary}${skipped}${hold}
 <p style="font-size:13px;color:#374151">Relis surtout les textes : ils sont rédigés automatiquement à partir du titre de l'annonce.</p>${list(d.warnings)}`;
@@ -57,11 +57,11 @@ function renderTrendsEmail(r) {
   if (r.error) {
     const body = `<p>La recherche hebdomadaire de la semaine du <b>${esc(r.week)}</b> n'a pas abouti.</p>
 <p style="background:#fef2f2;padding:10px;border-radius:8px"><b>Raison :</b> ${esc(r.error)}</p>${list(r.warnings)}
-<p>Rien n'a été modifié dans la page Tendance. Tu peux relancer sur le serveur : <code>./pipeline-cron.sh trend-search --force</code></p>`;
+<p>Rien n'a été modifié dans la page Sélection. Tu peux relancer sur le serveur : <code>./pipeline-cron.sh trend-search --force</code></p>`;
     return { subject: '[Tendpick] Recherche hebdomadaire : échec', html: page('Recherche hebdomadaire en échec', body) };
   }
   const rows = (r.summary || []).map((s) => `<tr><td style="padding:4px 8px;border-bottom:1px solid #e5e7eb">${esc(s.label)}</td><td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;text-align:right">${esc(s.kept)}</td><td style="padding:4px 8px;border-bottom:1px solid #e5e7eb;color:#6b7280">${s.ranked ? 'choix de Claude' : 'classement calculé'}</td></tr>`).join('');
-  const body = `<p><b>${esc(r.created)} nouveaux produits</b> t'attendent dans la page Tendance (semaine du ${esc(r.week)}). Dis OUI ou NON : les OUI sont traités automatiquement.</p>
+  const body = `<p><b>${esc(r.created)} nouveaux produits</b> t'attendent dans la page Sélection (semaine du ${esc(r.week)}). Dis OUI ou NON : les OUI sont traités automatiquement.</p>
 <table style="border-collapse:collapse;width:100%;font-size:14px"><tr style="text-align:left;color:#6b7280"><th style="padding:4px 8px">Catégorie</th><th style="padding:4px 8px;text-align:right">Produits</th><th style="padding:4px 8px"></th></tr>${rows}</table>
 ${list(r.warnings)}${r.failed?.length ? `<p>Non enregistrés :</p>${list(r.failed)}` : ''}
 <p style="font-size:13px;color:#374151">${esc(r.purged ?? 0)} ancien(s) candidat(s) non décidé(s) supprimé(s). La livraison gratuite n'est pas fournie par l'API : elle reste à relever avant de valider.</p>`;

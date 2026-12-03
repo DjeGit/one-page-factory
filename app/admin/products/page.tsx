@@ -103,7 +103,7 @@ export default withAdminAuth(async function ProductsPage({ searchParams }: { sea
             <div className="bg-white rounded-2xl border border-gray-200 py-16 text-center">
               <div className="text-5xl mb-4">📦</div>
               <h3 className="text-lg font-bold text-gray-900 mb-2">Aucun produit ici pour le moment</h3>
-              <p className="text-gray-500 mb-6">Les produits validés dans « Tendance de la semaine » apparaissent ici une fois leurs fiches créées.</p>
+              <p className="text-gray-500 mb-6">Les produits validés dans « Sélection » apparaissent ici une fois leurs fiches créées.</p>
               <Link href="/admin/products/new" className="inline-flex items-center gap-2 px-6 py-3 bg-primary-600 text-white font-semibold rounded-xl hover:bg-primary-700 transition-colors">
                 Créer un produit
               </Link>

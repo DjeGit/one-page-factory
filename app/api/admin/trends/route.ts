@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
   // Produits de la semaine déjà refusés lors d'une recherche précédente.
   const refusedBefore: Record<string, string> = {};
   for (const a of archive ?? []) {
-    if (!refusedBefore[a.aliexpress_id]) refusedBefore[a.aliexpress_id] = a.decided_at ?? a.week;
+    if (a.aliexpress_id && !refusedBefore[a.aliexpress_id]) refusedBefore[a.aliexpress_id] = a.decided_at ?? a.week;
   }
   const weeks = summarizeWeeks((weekRows ?? []) as { week: string; decision: 'pending' | 'yes' | 'no' }[]);
   const icons: Record<string, string> = {};
@@ -81,6 +81,47 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
 
+  // Vedette de la catégorie et/ou « pourquoi je l'ai choisi » : { id, vedette?: boolean, why?: string | null }
+  if (typeof body.id === 'string' && (body.vedette !== undefined || body.why !== undefined)) {
+    if (!isUuid(body.id)) return badRequest('Identifiant invalide');
+    if (body.vedette !== undefined && typeof body.vedette !== 'boolean') return badRequest('vedette doit être true ou false');
+    if (body.why !== undefined && body.why !== null && typeof body.why !== 'string') return badRequest('why doit être un texte');
+    if (typeof body.why === 'string' && body.why.length > 1000) return badRequest('1000 caractères maximum pour « pourquoi je l\'ai choisi »');
+    const sb = getSupabaseAdmin();
+    const { data: cand, error: readError } = await sb
+      .from('trend_candidates').select('id, category_slug, source, aliexpress_id').eq('id', body.id).maybeSingle();
+    if (readError) return dbErrorResponse('PATCH /api/admin/trends (vedette, lecture)', readError);
+    if (!cand) return notFound('Produit introuvable');
+    const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (body.why !== undefined) patch.why = typeof body.why === 'string' && body.why.trim() ? body.why.trim() : null;
+    if (body.vedette === true) {
+      // Une seule vedette par catégorie : on retire l'ancienne avant de poser la nouvelle (index unique en base).
+      const { error: unsetError } = await sb.from('trend_candidates').update({ is_vedette: false, updated_at: patch.updated_at })
+        .eq('category_slug', cand.category_slug).eq('source', cand.source).eq('is_vedette', true).neq('id', cand.id);
+      if (unsetError) return dbErrorResponse('PATCH /api/admin/trends (vedette, retrait)', unsetError);
+    }
+    if (body.vedette !== undefined) patch.is_vedette = body.vedette;
+    const { error: upError } = await sb.from('trend_candidates').update(patch).eq('id', cand.id);
+    if (upError) return dbErrorResponse('PATCH /api/admin/trends (vedette)', upError);
+    // Les fiches déjà créées suivent : la vedette du site est celle de la sélection.
+    if (body.vedette !== undefined) {
+      const { data: cat } = await sb.from('categories').select('id').eq('slug', cand.category_slug).maybeSingle();
+      if (cat?.id) {
+        if (body.vedette === true) {
+          // Nouvelle vedette : l'ancienne perd la sienne, puis les fiches de ce produit la reçoivent.
+          const { error: e1 } = await sb.from('products').update({ is_vedette: false }).eq('category_id', cat.id).eq('is_vedette', true);
+          if (e1) return dbErrorResponse('PATCH /api/admin/trends (vedette, fiches)', e1);
+        }
+        if (cand.aliexpress_id) {
+          // Retrait : seules les fiches de CE produit sont touchées (jamais la vedette d'un autre produit).
+          const { error: e2 } = await sb.from('products').update({ is_vedette: body.vedette }).eq('category_id', cat.id).eq('aliexpress_id', cand.aliexpress_id);
+          if (e2) return dbErrorResponse('PATCH /api/admin/trends (vedette, fiches)', e2);
+        }
+      }
+    }
+    return NextResponse.json({ ok: true });
+  }
+
   const ids: unknown[] = Array.isArray(body.ids) ? body.ids : [];
   const decision = body.decision;
   if (!ids.length || !['pending', 'yes', 'no'].includes(decision as string)) {
@@ -91,6 +132,15 @@ export async function PATCH(req: NextRequest) {
   const idList = ids as string[];
   const sb = getSupabaseAdmin();
   const now = new Date().toISOString();
+
+  // Le flux automatique ne gère qu'AliExpress : un produit « Amazon seulement » ne peut pas être validé (OUI).
+  if (decision === 'yes') {
+    const { data: amazonOnly, error: aoError } = await sb.from('trend_candidates').select('id').in('id', idList).is('aliexpress_id', null);
+    if (aoError) return dbErrorResponse('PATCH /api/admin/trends (Amazon seulement)', aoError);
+    if (amazonOnly?.length) {
+      return badRequest(`${amazonOnly.length} produit(s) sans annonce AliExpress : le flux Amazon n'est pas encore en place, ils ne peuvent pas être validés.`);
+    }
+  }
 
   // Remise en sélection d'un produit archivé (semaine précédente) : il rejoint la semaine en cours.
   if (decision === 'pending' && body.restoreToWeek) {
@@ -103,7 +153,7 @@ export async function PATCH(req: NextRequest) {
       .from('trend_candidates')
       .select('id, aliexpress_id')
       .eq('week', week)
-      .in('aliexpress_id', (old ?? []).map((o) => o.aliexpress_id));
+      .in('aliexpress_id', (old ?? []).map((o) => o.aliexpress_id).filter((id): id is string => !!id));
     if (weekError) return dbErrorResponse('PATCH /api/admin/trends (restauration, semaine)', weekError);
     const sameInWeek = new Map((inWeek ?? []).map((r) => [r.aliexpress_id as string, r.id as string]));
     const reset = { decision: 'pending', decided_at: null, status: 'candidate', updated_at: now };
@@ -220,7 +270,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Nettoyage : candidats non décidés des semaines précédentes.
-  const { count, error: purgeError } = await sb.from('trend_candidates').delete({ count: 'exact' }).eq('decision', 'pending').lt('week', week);
+  const { count, error: purgeError } = await sb.from('trend_candidates').delete({ count: 'exact' }).eq('decision', 'pending').eq('source', 'trends').lt('week', week);
   if (purgeError) console.error('[api] POST /api/admin/trends (purge) :', purgeError.message);
   return NextResponse.json({
     ok: failures.length === 0,

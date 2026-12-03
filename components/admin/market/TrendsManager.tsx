@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { TREND_CATEGORIES, buildTrendViews, categoryStats, trendLockState, type TrendCandidate, type TrendFilter, type TrendWeek } from '@/lib/trends';
+import { TREND_CATEGORIES, buildTrendViews, categoryStats, isAmazonOnly, trendLockState, type TrendCandidate, type TrendFilter, type TrendWeek } from '@/lib/trends';
+import { earningPerSale, formatRate } from '@/lib/commissions';
 import { networkErrorMessage, readApiError } from '@/components/admin/http';
 
 interface ApiData {
@@ -27,6 +28,12 @@ const STATUS_LABEL: Record<string, string> = {
 const money = (n: number | null, cur: string) => (n == null ? '—' : `${n.toFixed(2).replace('.', ',')} ${cur}`);
 const pct = (n: number | null) => (n == null ? '—' : `${Math.round(n * 1000) / 10} %`);
 const fmtDate = (s: string) => new Date(s).toLocaleDateString('fr-FR');
+const MATCH_LABEL: Record<string, { text: string; cls: string; title: string }> = {
+  identique: { text: 'Identique sur AliExpress', cls: 'bg-emerald-50 text-emerald-700', title: 'Même modèle trouvé sur AliExpress' },
+  equivalent: { text: 'Équivalent sur AliExpress', cls: 'bg-amber-50 text-amber-700', title: 'Même marque autre modèle, ou autre marque même usage : la fiche portera sur le produit AliExpress' },
+  absent: { text: 'Amazon seulement', cls: 'bg-red-50 text-red-700', title: 'Aucune annonce AliExpress : le flux automatique ne le traite pas' },
+};
+const eur = (n: number) => `${n.toFixed(2).replace('.', ',')} €`;
 
 type Ship = 'fr' | 'es' | 'uk';
 const SHIP_MARKETS: Ship[] = ['fr', 'es', 'uk'];
@@ -131,7 +138,9 @@ export default function TrendsManager() {
     decide([c.id], next);
   };
 
-  const decideBulk = (items: TrendCandidate[], decision: 'yes' | 'no', label: string) => {
+  const decideBulk = (all: TrendCandidate[], decision: 'yes' | 'no', label: string) => {
+    // Un produit sans annonce AliExpress ne peut pas être validé : il reste à choisir.
+    const items = decision === 'yes' ? all.filter((c) => !isAmazonOnly(c)) : all;
     if (!items.length) return;
     const consequence =
       decision === 'yes'
@@ -139,6 +148,22 @@ export default function TrendsManager() {
         : 'Ils seront archivés (jamais supprimés) et pourront revenir dans une prochaine recherche.';
     if (!confirm(`${decision === 'yes' ? 'OUI' : 'NON'} pour les ${items.length} produit(s) restant à choisir en « ${label} » ?\n\n${consequence}`)) return;
     decide(items.map((c) => c.id), decision);
+  };
+
+  /** Vedette de la catégorie (une seule : la précédente la perd) ou « pourquoi je l'ai choisi ». */
+  const patchSelection = async (c: TrendCandidate, body: { vedette?: boolean; why?: string | null }, what: string) => {
+    try {
+      const res = await fetch('/api/admin/trends', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: c.id, ...body }),
+      });
+      if (!res.ok) setMessage({ kind: 'error', text: await readApiError(res, `${what} non enregistré`) });
+    } catch (e) {
+      setMessage({ kind: 'error', text: `${what} non enregistré : ${networkErrorMessage(e)}` });
+    } finally {
+      await load(true);
+    }
   };
 
   const setShipping = async (c: TrendCandidate, m: Ship) => {
@@ -443,7 +468,7 @@ export default function TrendsManager() {
               {filter !== 'no' && pendingItems.length > 0 && (
                 <div className="flex gap-2 text-xs">
                   <button type="button" disabled={busy} onClick={() => decideBulk(pendingItems, 'yes', cat.label)} className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 font-semibold hover:bg-emerald-100 disabled:opacity-50">
-                    Tout OUI ({pendingItems.length})
+                    Tout OUI ({pendingItems.filter((c) => !isAmazonOnly(c)).length})
                   </button>
                   <button type="button" disabled={busy} onClick={() => decideBulk(pendingItems, 'no', cat.label)} className="px-2.5 py-1 rounded-md bg-red-50 text-red-700 font-semibold hover:bg-red-100 disabled:opacity-50">
                     Tout NON ({pendingItems.length})
@@ -454,7 +479,7 @@ export default function TrendsManager() {
             <ul className="divide-y divide-gray-100">
               {items.map((c) => {
                 const archived = c.decision === 'no' && c.week !== week;
-                const earlier = c.decision !== 'no' ? data?.refusedBefore[c.aliexpress_id] : undefined;
+                const earlier = c.decision !== 'no' && c.aliexpress_id ? data?.refusedBefore[c.aliexpress_id] : undefined;
                 const lock = trendLockState(c);
                 return (
                   <li key={c.id} className="flex flex-wrap items-center gap-4 px-4 py-3">
@@ -475,6 +500,10 @@ export default function TrendsManager() {
                         <span className="font-semibold text-gray-900">{c.name}</span>
                       )}
                       <div className="flex flex-wrap gap-1.5 mt-1 text-xs">
+                        {c.is_vedette && <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 font-semibold" title="Vedette de la catégorie">★ Vedette</span>}
+                        {c.ae_match && MATCH_LABEL[c.ae_match] && (
+                          <span className={`px-2 py-0.5 rounded-full ${MATCH_LABEL[c.ae_match].cls}`} title={MATCH_LABEL[c.ae_match].title}>{MATCH_LABEL[c.ae_match].text}</span>
+                        )}
                         {c.product_type && <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{c.product_type}</span>}
                         {c.decision === 'yes' && (
                           <span className={`px-2 py-0.5 rounded-full ${c.status === 'live' ? 'bg-emerald-50 text-emerald-700' : 'bg-blue-50 text-blue-700'}`}>
@@ -487,12 +516,28 @@ export default function TrendsManager() {
                       </div>
                     </div>
                     <div className="text-xs text-gray-600 leading-5 w-40">
-                      <div>FR {money(c.price_fr, '€')}</div>
-                      <div>ES {money(c.price_es, '€')}</div>
-                      <div>UK {money(c.price_uk, '£')}</div>
+                      {c.asin && <div title="Prix Amazon.fr relevé (indicatif, jamais affiché sur le site)">Amazon {money(c.amazon_price ?? null, '€')}</div>}
+                      <div>{c.asin ? 'AliExpress' : 'FR'} {money(c.price_fr, '€')}</div>
+                      {!c.asin && <div>ES {money(c.price_es, '€')}</div>}
+                      {!c.asin && <div>UK {money(c.price_uk, '£')}</div>}
+                      {c.price_gap != null && (
+                        <div className={c.price_gap > 0 ? 'text-emerald-700 font-semibold' : 'text-gray-500'} title="Prix Amazon moins prix AliExpress">
+                          {c.ae_match === 'equivalent' ? '≈ ' : ''}{c.price_gap > 0 ? `−${eur(c.price_gap)} sur AliExpress` : `+${eur(-c.price_gap)} sur AliExpress`}
+                        </div>
+                      )}
                     </div>
-                    <div className="text-xs text-gray-600 leading-5 w-32">
-                      <div>Commission {pct(c.commission_fr)}{c.commission_uk != null && c.commission_uk !== c.commission_fr ? ` / UK ${pct(c.commission_uk)}` : ''}</div>
+                    <div className="text-xs text-gray-600 leading-5 w-44">
+                      <div title="Taux renvoyé par l'API AliExpress pour ce produit">
+                        {c.asin ? 'AliExpress' : 'Commission'} {pct(c.commission_fr)}
+                        {c.commission_fr != null && c.price_fr != null ? ` · ≈ ${eur(earningPerSale(c.price_fr, c.commission_fr) ?? 0)}/vente` : ''}
+                        {c.commission_uk != null && c.commission_uk !== c.commission_fr ? ` / UK ${pct(c.commission_uk)}` : ''}
+                      </div>
+                      {c.asin && (
+                        <div title="Estimation tant que le taux d'Associates Central n'est pas relevé">
+                          Amazon {formatRate(c.commission_amazon ?? null)} (estim.)
+                          {c.commission_amazon != null && c.amazon_price != null ? ` · ≈ ${eur(earningPerSale(c.amazon_price, c.commission_amazon) ?? 0)}/vente` : ''}
+                        </div>
+                      )}
                       <div>Note {c.rating ?? '—'} · {c.sales != null ? `${c.sales.toLocaleString('fr-FR')}+ ventes` : '—'}</div>
                       {c.reviews != null && <div>{c.reviews.toLocaleString('fr-FR')} avis</div>}
                     </div>
@@ -548,9 +593,23 @@ export default function TrendsManager() {
                               Réessayer
                             </button>
                           )}
+                          {c.source === 'selection' && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              aria-pressed={!!c.is_vedette}
+                              aria-label={`${c.is_vedette ? 'Retirer la vedette de' : 'Mettre en vedette'} ${c.name}`}
+                              title={c.is_vedette ? 'Vedette de la catégorie : cliquer pour la retirer' : 'Mettre en vedette de la catégorie (remplace l’actuelle)'}
+                              onClick={() => patchSelection(c, { vedette: !c.is_vedette }, 'Vedette')}
+                              className={`px-2.5 py-1.5 rounded-lg text-sm font-bold border disabled:opacity-60 ${c.is_vedette ? 'bg-orange-500 text-white border-orange-500' : 'bg-white text-gray-400 border-gray-300 hover:text-orange-500'}`}
+                            >
+                              ★
+                            </button>
+                          )}
                           <button
                             type="button"
-                            disabled={busy}
+                            disabled={busy || (isAmazonOnly(c) && c.decision !== 'yes')}
+                            title={isAmazonOnly(c) ? 'Aucune annonce AliExpress : le flux automatique ne traite pas encore les produits Amazon seulement' : undefined}
                             aria-pressed={c.decision === 'yes'}
                             aria-label={`OUI pour ${c.name}`}
                             onClick={() => decideOne(c, 'yes')}
@@ -575,6 +634,23 @@ export default function TrendsManager() {
                         </>
                       )}
                     </div>
+                    {c.source === 'selection' && !archived && (
+                      <div className="w-full pl-[4.5rem]">
+                        <input
+                          type="text"
+                          defaultValue={c.why ?? ''}
+                          key={`${c.id}:${c.why ?? ''}`}
+                          maxLength={1000}
+                          placeholder="Pourquoi je l’ai choisi (base du texte de la sélection)"
+                          aria-label={`Pourquoi je l’ai choisi : ${c.name}`}
+                          onBlur={(e) => {
+                            const v = e.currentTarget.value.trim();
+                            if (v !== (c.why ?? '')) patchSelection(c, { why: v || null }, 'Texte');
+                          }}
+                          className="w-full text-xs px-2 py-1.5 border border-gray-200 rounded-md text-gray-700 placeholder:text-gray-400"
+                        />
+                      </div>
+                    )}
                   </li>
                 );
               })}
