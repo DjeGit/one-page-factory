@@ -488,7 +488,11 @@ export default function TrendsManager() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={c.image_url} alt="" loading="lazy" className="w-full h-full object-cover" />
                       ) : (
-                        '📦'
+                        // Pas de miniature (produit « Amazon seulement » : aucune annonce AliExpress, donc pas de galerie à reprendre) :
+                        // on affiche la marque plutôt qu'une case vide.
+                        <span title={c.aliexpress_id ? 'Pas encore de photo' : 'Produit Amazon seulement : pas de photo'} className="px-1 text-center text-[10px] font-semibold leading-tight text-gray-400 break-all">
+                          {String(c.name || '').split(/[\s–-]+/)[0].slice(0, 9)}
+                        </span>
                       )}
                     </div>
                     <div className="min-w-[240px] flex-1">
