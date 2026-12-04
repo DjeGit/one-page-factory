@@ -70,7 +70,7 @@ export async function PATCH(req: NextRequest) {
     // Les fiches déjà créées pour ce produit suivent aussitôt (même annonce, même pays).
     const results = await Promise.all(
       Object.entries(wanted).map(async ([m, free]) => {
-        const itemId = extractAliexpressId(m === 'uk' ? cand.url_uk : cand.url_fr) ?? cand.aliexpress_id;
+        const itemId = extractAliexpressId(m === 'uk' ? cand.url_uk : m === 'es' ? cand.url_es || cand.url_fr : cand.url_fr) ?? cand.aliexpress_id;
         const { error: e } = await sb.from('products').update({ free_shipping: free }).eq('aliexpress_id', itemId).eq('market', m);
         return e;
       }),

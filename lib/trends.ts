@@ -37,6 +37,7 @@ export interface TrendCandidate {
   free_shipping_es: string | null;
   free_shipping_uk: string | null;
   url_fr: string | null;
+  url_es?: string | null; // annonce propre à l'Espagne (offre française locale non livrable en ES)
   url_uk: string | null;
   note: string | null;
   decision: TrendDecision;

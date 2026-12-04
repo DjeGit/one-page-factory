@@ -135,6 +135,10 @@ describe('offers', () => {
     expect(itemIdFor(cand(), 'fr')).toBe('1005010428515910');
     expect(itemIdFor(cand(), 'uk')).toBe('1005011111111111');
     expect(itemIdFor(cand({ url_uk: null }), 'uk')).toBe('1005010428515910');
+    // Espagne : annonce propre (url_es) si elle existe, sinon l'annonce française
+    expect(itemIdFor(cand({ url_es: 'https://www.aliexpress.com/item/1005022222222222.html' }), 'es')).toBe('1005022222222222');
+    expect(itemIdFor(cand({ url_es: 'https://www.aliexpress.com/item/1005022222222222.html' }), 'fr')).toBe('1005010428515910');
+    expect(itemIdFor(cand({ url_es: null }), 'es')).toBe('1005010428515910');
   });
   it('ok, introuvable, sans prix, lien refusé, erreur API, UK sans annonce', async () => {
     const calls: string[] = [];

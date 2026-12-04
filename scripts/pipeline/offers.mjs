@@ -7,9 +7,13 @@ export const CURRENCY = { fr: 'EUR', es: 'EUR', uk: 'GBP' };
 
 const idFromUrl = (u) => (String(u || '').match(/\/item\/(\d{6,})/) || [])[1] || null;
 
-/** Identifiant AliExpress à interroger pour un marché (le UK a souvent sa propre annonce). */
+/**
+ * Identifiant AliExpress à interroger pour un marché. Le UK a souvent sa propre annonce ; l'Espagne aussi quand l'annonce française
+ * est une offre locale (entrepôt en France) que l'API ne renvoie pas pour l'Espagne : `url_es`, sinon l'annonce française.
+ */
 export function itemIdFor(candidate, market) {
-  return idFromUrl(market === 'uk' ? candidate.url_uk : candidate.url_fr) || candidate.aliexpress_id;
+  const url = market === 'uk' ? candidate.url_uk : market === 'es' ? candidate.url_es || candidate.url_fr : candidate.url_fr;
+  return idFromUrl(url) || candidate.aliexpress_id;
 }
 
 /**

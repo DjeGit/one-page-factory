@@ -74,7 +74,7 @@ export async function listShipping(sb, { week, missingOnly = false } = {}) {
 export async function auditShipping(sb) {
   const [{ data: products, error: e1 }, { data: cands, error: e2 }] = await Promise.all([
     sb.from('products').select('id, slug, name, market, aliexpress_id, active, free_shipping').order('created_at'),
-    sb.from('trend_candidates').select('aliexpress_id, week, url_fr, url_uk, free_shipping_fr, free_shipping_es, free_shipping_uk'),
+    sb.from('trend_candidates').select('aliexpress_id, week, url_fr, url_es, url_uk, free_shipping_fr, free_shipping_es, free_shipping_uk'),
   ]);
   if (e1) throw e1;
   if (e2) throw e2;
